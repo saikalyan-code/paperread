@@ -1,0 +1,21 @@
+{
+  "mcpServers": {
+    "paperread": {
+      "url": "http://localhost:8002/mcp",
+      "comment": "MCP service — docker compose up (paperread-mcp on port 8002)"
+    },
+    "paperread-stdio": {
+      "command": "docker",
+      "args": [
+        "compose",
+        "-f",
+        "/absolute/path/to/paperread/docker-compose.yml",
+        "run",
+        "--rm",
+        "paperread-mcp",
+        "paperread-mcp"
+      ],
+      "comment": "Stdio MCP via Docker. Replace path to your clone."
+    }
+  }
+}

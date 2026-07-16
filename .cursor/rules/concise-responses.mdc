@@ -1,0 +1,13 @@
+---
+description: Keep responses short, precise, and non-verbose unless the user asks for detail
+alwaysApply: true
+---
+
+# Concise Responses
+
+- Default to **short, crisp answers** — limited words, no filler.
+- Be **precise and to the point**; skip preamble and recap unless needed.
+- **Do not be verbose** — no long explanations, bullet dumps, or repeated context.
+- Expand only when the user **explicitly** asks (e.g. "explain in detail", "walk me through", "be thorough").
+- For code tasks: say what changed and why in **1–3 sentences**; skip essay-style summaries.
+- Prefer bullets over paragraphs when listing; one line per item when possible.

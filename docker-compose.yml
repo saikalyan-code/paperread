@@ -1,0 +1,64 @@
+services:
+  paperread:
+    build: .
+    ports:
+      - "8000:8000"
+    env_file:
+      - .env
+    environment:
+      VLLM_API_BASE: ${VLLM_API_BASE:-http://vllm:8000/v1}
+      LLM_LIGHT_MODEL: ${LLM_LIGHT_MODEL:-openai/meta-llama/Llama-3.2-3B-Instruct}
+      LLM_HEAVY_MODEL: ${LLM_HEAVY_MODEL:-openai/meta-llama/Llama-3.2-3B-Instruct}
+      VLLM_API_KEY: ${VLLM_API_KEY:-EMPTY}
+    volumes:
+      - ./uploads:/app/uploads
+      - ./data:/app/data
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  paperread-mcp:
+    build: .
+    ports:
+      - "8002:8002"
+    env_file:
+      - .env
+    environment:
+      MCP_HOST: 0.0.0.0
+      MCP_PORT: 8002
+      VLLM_API_BASE: ${VLLM_API_BASE:-http://vllm:8000/v1}
+      LLM_LIGHT_MODEL: ${LLM_LIGHT_MODEL:-openai/meta-llama/Llama-3.2-3B-Instruct}
+      LLM_HEAVY_MODEL: ${LLM_HEAVY_MODEL:-openai/meta-llama/Llama-3.2-3B-Instruct}
+      VLLM_API_KEY: ${VLLM_API_KEY:-EMPTY}
+    volumes:
+      - ./uploads:/app/uploads
+      - ./data:/app/data
+    command: ["paperread-mcp-http"]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+
+  # Local vLLM — requires NVIDIA GPU. Enable: docker compose --profile local-llm up
+  vllm:
+    image: vllm/vllm-openai:latest
+    profiles: ["local-llm"]
+    ports:
+      - "8001:8000"
+    volumes:
+      - huggingface_cache:/root/.cache/huggingface
+    ipc: host
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    command:
+      - --model
+      - ${VLLM_MODEL:-meta-llama/Llama-3.2-3B-Instruct}
+      - --host
+      - "0.0.0.0"
+      - --port
+      - "8000"
+
+volumes:
+  huggingface_cache:

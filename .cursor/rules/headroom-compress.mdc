@@ -1,0 +1,18 @@
+---
+description: Compress large tool outputs with Headroom MCP before analyzing
+alwaysApply: true
+---
+
+# Headroom Before Analyze
+
+When a tool returns **large text** (roughly >8KB or >200 lines — file reads, grep, PDF text, reports, logs):
+
+1. Call **headroom_compress** on the content first.
+2. Reason and summarize using the **compressed** result.
+3. Call **headroom_retrieve** with the returned hash only when full verbatim detail is required.
+
+Do **not** paste or re-quote full uncompressed blobs into the response.
+
+Skip compression for small outputs, config snippets, and single-function edits.
+
+Use **headroom_stats** occasionally if the user asks about token savings.

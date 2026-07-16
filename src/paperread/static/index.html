@@ -1,0 +1,45 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>PaperRead</title>
+  <link rel="stylesheet" href="/static/style.css" />
+  <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>PaperRead</h1>
+    <p>Upload a research PDF and get a structured analysis report.</p>
+  </header>
+
+  <main>
+    <section class="card upload-card">
+      <h2>Upload PDF</h2>
+      <form id="upload-form">
+        <input type="file" id="pdf-file" accept=".pdf,application/pdf" required />
+        <button type="submit" id="submit-btn">Analyze Paper</button>
+      </form>
+    </section>
+
+    <section class="card status-card hidden" id="status-card">
+      <h2>Analysis Status</h2>
+      <p><strong>Paper ID:</strong> <span id="paper-id">—</span></p>
+      <p><strong>Job ID:</strong> <span id="job-id">—</span></p>
+      <p><strong>Status:</strong> <span id="job-status" class="badge">—</span></p>
+      <ul id="progress-list"></ul>
+      <p id="error-msg" class="error hidden"></p>
+    </section>
+
+    <section class="card report-card hidden" id="report-card">
+      <div class="report-toolbar">
+        <h2>Report</h2>
+        <button type="button" id="download-md">Download Markdown</button>
+      </div>
+      <article id="report-content" class="report-body"></article>
+    </section>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

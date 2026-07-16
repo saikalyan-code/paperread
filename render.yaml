@@ -1,0 +1,24 @@
+# Render.com blueprint — free tier friendly
+services:
+  - type: web
+    name: paperread
+    runtime: docker
+    plan: free
+    healthCheckPath: /health
+    envVars:
+      - key: OPENROUTER_API_KEY
+        sync: false
+      - key: LLM_LIGHT_MODEL
+        value: openrouter/meta-llama/llama-3.2-3b-instruct
+      - key: LLM_HEAVY_MODEL
+        value: openrouter/anthropic/claude-3.5-sonnet
+      - key: LLM_FALLBACK_TO_HEAVY
+        value: "true"
+      - key: UPLOAD_DIR
+        value: /app/uploads
+      - key: DATA_DIR
+        value: /app/data
+    disk:
+      name: paperread-data
+      mountPath: /app/data
+      sizeGB: 1
