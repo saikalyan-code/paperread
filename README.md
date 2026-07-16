@@ -2,6 +2,8 @@
 
 Agentic PDF research paper analysis system. Upload a PDF, get a structured report covering introduction, literature review, research gap, methods, datasets, experiments, results, new metrics, conclusion, limitations, and extracted assets.
 
+> **For AI agents / cloud coding tools:** see [AGENTS.md](AGENTS.md), [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/DECISIONS.md](docs/DECISIONS.md).
+
 ## Features
 
 - PDF ingestion with section detection, reference parsing, figure/table extraction, and equation detection

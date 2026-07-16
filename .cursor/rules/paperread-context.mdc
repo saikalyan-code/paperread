@@ -1,0 +1,14 @@
+---
+description: PaperRead project context for cloud and local agents
+alwaysApply: true
+---
+
+# PaperRead context
+
+Read [AGENTS.md](../../AGENTS.md) for full details.
+
+- **Stack:** Python 3.11, FastAPI, LangGraph, LiteLLM, PyMuPDF, Docker
+- **Services:** API/Web UI `:8000`, MCP `:8002`, vLLM `:8001` (GPU profile)
+- **Report sections:** a–j; assets inline; section b = prior work cited in body (not full bib)
+- **Dev:** Docker-first; config in `.env.example`; no secrets in git
+- **Key code:** `src/paperread/ingestion/`, `agents/`, `llm/`, `report/`, `mcp/server.py`

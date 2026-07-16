@@ -1,0 +1,7 @@
+{
+  "mcpServers": {
+    "paperread": {
+      "url": "http://localhost:8002/mcp"
+    }
+  }
+}

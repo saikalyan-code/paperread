@@ -1,0 +1,47 @@
+# Architecture
+
+## Data flow
+
+```
+PDF upload
+    → ingestion/pipeline.py (parse, sections, refs, assets, equations)
+    → data/artifacts/{paper_id}/document.json
+
+Background job (service.py)
+    → agents/graph.py (parallel section nodes a–j)
+    → llm/router.py (LiteLLM → vLLM or OpenRouter)
+    → report/compiler.py (attach assets, compile Markdown)
+    → data/artifacts/{paper_id}/report.md + report.json
+
+Client
+    → Web UI (static/) or REST API (main.py) or MCP (mcp/server.py)
+```
+
+## Components
+
+### Ingestion (no LLM)
+
+- `pdf_parser.py` — PyMuPDF blocks + pymupdf4llm markdown
+- `section_mapper.py` — heading heuristics → canonical sections
+- `reference_extractor.py` — bibliography + in-text cites; `references_cited_in_sections()` for section b
+- `asset_extractor.py` — figures (PNG), tables (CSV), pseudocode
+- `equation_extractor.py` — numbered/math blocks
+
+### Agent pipeline
+
+LangGraph fan-out: all section nodes run from `START`, fan-in to `compile`, then `attach_assets_to_sections()` in compiler.
+
+State: `PaperAnalysisState` in `agents/state.py`.
+
+### Storage
+
+- SQLite: `data/paperread.db` — job status/progress
+- Files: `uploads/{paper_id}/`, `data/artifacts/{paper_id}/`
+
+### MCP vs API
+
+Both share storage. MCP can upload (path/base64), analyze, poll jobs, fetch reports. HTTP MCP runs as separate container on port 8002.
+
+## Environment variables
+
+See `.env.example`. Critical: `VLLM_API_BASE`, `LLM_LIGHT_MODEL`, `LLM_HEAVY_MODEL`, `MCP_PORT`.
