@@ -8,15 +8,15 @@ Agentic PDF research paper analysis system. Upload a PDF, get a structured repor
 
 - PDF ingestion with section detection, reference parsing, figure/table extraction, and equation detection
 - Multi-agent LangGraph pipeline with sections **a–k**
-- Provider-agnostic LLM routing via LiteLLM (vLLM local default; OpenRouter optional for cloud)
+- Provider-agnostic LLM routing via LiteLLM (llama.cpp + Gemma 4 E2B local default; OpenRouter optional)
 - FastAPI REST API + Web UI; **separate MCP service** (HTTP port 8002, stdio via Docker)
 - **Docker-only deployment** — no local Python/pip install required
 
 ---
 
-## Quick Start — local test (vLLM only, no API key)
+## Quick Start — local test (llama.cpp + Gemma 4 E2B, no API key)
 
-**Requirements:** Docker, Docker Compose, **NVIDIA GPU**.
+**Requirements:** Docker, Docker Compose (~4GB RAM for E2B Q4).
 
 ```bash
 cp .env.example .env
@@ -25,13 +25,14 @@ docker compose --profile local-llm up --build
 
 Open **http://localhost:8000/** — upload a PDF and wait for the report.
 
-Both light and heavy sections use the same local vLLM model (`LLM_LIGHT_MODEL` / `LLM_HEAVY_MODEL` in `.env`). First run downloads the Hugging Face weights into `huggingface_cache`.
+First run downloads `ggml-org/gemma-4-E2B-it-GGUF` into the `llama_cpp_models` volume. Both light and heavy sections use the same local model.
 
-### PaperRead only (vLLM already running on host)
+### PaperRead only (llama.cpp already running on host)
 
 ```bash
-# Terminal 1: vllm serve meta-llama/Llama-3.2-3B-Instruct --port 8001
-# .env: VLLM_API_BASE=http://host.docker.internal:8001/v1
+# Terminal 1:
+# llama-server -hf ggml-org/gemma-4-E2B-it-GGUF --host 0.0.0.0 --port 8080
+# .env: LLAMA_CPP_API_BASE=http://host.docker.internal:8080/v1
 docker compose up --build
 ```
 
@@ -47,7 +48,7 @@ docker compose up --build
 
 Upload a PDF at **http://localhost:8000/** or via `POST /papers/upload`, then poll `GET /jobs/{job_id}` until `status=completed`.
 
-### OpenRouter for all tasks (no vLLM)
+### OpenRouter for all tasks (no llama.cpp)
 
 If you skip the `local-llm` profile, set both models to OpenRouter:
 
@@ -56,7 +57,7 @@ LLM_LIGHT_MODEL=openrouter/meta-llama/llama-3.2-3b-instruct
 LLM_HEAVY_MODEL=openrouter/anthropic/claude-3.5-sonnet
 OPENROUTER_API_KEY=sk-or-v1-...
 LLM_FALLBACK_TO_HEAVY=true
-# Leave VLLM_API_BASE unset or use OpenRouter for both
+# Leave LLAMA_CPP_API_BASE unset or point both models to OpenRouter
 ```
 
 ---
@@ -132,15 +133,10 @@ Figures, tables, and pseudocode extracted from the PDF are embedded **inside the
 Set in `.env`:
 
 ```env
-VLLM_API_BASE=http://vllm:8000/v1
-LLM_LIGHT_MODEL=openai/meta-llama/Llama-3.2-3B-Instruct
-LLM_HEAVY_MODEL=openai/meta-llama/Llama-3.2-3B-Instruct
+LLAMA_CPP_API_BASE=http://llama-cpp:8080/v1
+LLM_LIGHT_MODEL=openai/gemma-4-E2B-it
+LLM_HEAVY_MODEL=openai/gemma-4-E2B-it
 LLM_FALLBACK_TO_HEAVY=false
-
-# Optional cloud heavy model:
-# OPENROUTER_API_KEY=sk-or-...
-# LLM_HEAVY_MODEL=openrouter/anthropic/claude-3.5-sonnet
-# LLM_FALLBACK_TO_HEAVY=true
 ```
 
 Heavy tasks (b, c, d, h, j) use `LLM_HEAVY_MODEL`. Light tasks use `LLM_LIGHT_MODEL`. If the light model fails and `LLM_FALLBACK_TO_HEAVY=true`, heavy model is used automatically.
@@ -164,7 +160,7 @@ The included `Dockerfile` works on Render, Fly.io, or Railway free tiers:
 2. Connect to Render/Fly/Railway
 3. Set env vars from `.env.example`
 4. Mount persistent disk for `/app/uploads` and `/app/data`
-5. Point `OPENROUTER_API_KEY` at your API key (simplest — no GPU/vLLM on free tier)
+5. Point `OPENROUTER_API_KEY` at your API key (simplest — no local llama.cpp on free tier)
 
 ---
 

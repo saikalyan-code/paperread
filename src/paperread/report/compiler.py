@@ -38,8 +38,6 @@ def attach_assets_to_sections(document: PaperDocument, sections: list[ReportSect
     filenames_by_section: dict[ReportSectionId, list[str]] = {s.section_id: list(s.assets) for s in sections}
 
     for asset in document.assets:
-        if asset.asset_type == "figure":
-            continue
         target = _target_section(asset)
         if target not in filenames_by_section:
             filenames_by_section[target] = []

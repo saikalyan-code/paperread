@@ -12,7 +12,7 @@ Context for Cursor Cloud Agents, Codex, Copilot, and other coding assistants.
 |---------|------|---------|
 | `paperread` | 8000 | REST API, Web UI (`/`), static assets |
 | `paperread-mcp` | 8002 | MCP Streamable HTTP at `/mcp` |
-| `vllm` | 8001 | Local LLM (profile `local-llm`, **NVIDIA GPU required**) |
+| `llama-cpp` | 8080 | Local LLM — Gemma 4 E2B via llama.cpp (profile `local-llm`) |
 
 Shared volumes: `./uploads`, `./data` (SQLite jobs + report artifacts).
 
@@ -50,7 +50,7 @@ tests/           pytest (ingestion, router, report)
 
 ## LLM configuration
 
-- Default: **vLLM only** (no API keys) — same model for light and heavy tasks.
+- Default: **llama.cpp + Gemma 4 E2B** (no API keys) — same model for light and heavy tasks.
 - Light tasks: intro, datasets, experiments, results, conclusion.
 - Heavy tasks: prior work, research gap, method, new metrics, limitations.
 - Optional cloud: set `OPENROUTER_API_KEY` + `LLM_HEAVY_MODEL=openrouter/...` in `.env`.
@@ -81,7 +81,7 @@ tests/           pytest (ingestion, router, report)
 
 ```bash
 cp .env.example .env
-docker compose --profile local-llm up --build   # GPU + vLLM
+docker compose --profile local-llm up --build   # llama.cpp + Gemma 4 E2B
 # Web UI: http://localhost:8000/
 # MCP:    http://localhost:8002/mcp
 

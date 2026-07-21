@@ -4,5 +4,5 @@ See **[AGENTS.md](AGENTS.md)** for full project context, architecture, and codin
 
 Quick facts:
 - Python 3.11+, FastAPI, LangGraph, LiteLLM, PyMuPDF
-- Docker Compose: `paperread` (8000), `paperread-mcp` (8002), `vllm` (8001, GPU)
+- Docker Compose: `paperread` (8000), `paperread-mcp` (8002), `llama-cpp` (8080)
 - Active branch: `dev`

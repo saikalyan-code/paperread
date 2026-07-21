@@ -85,11 +85,12 @@ Runtime packages live in `pyproject.toml`. When adding one, append a section bel
 
 ### pdfplumber
 
-**Why:** Table grid extraction; PyMuPDF does not reliably recover table cell structure. Kept alongside `fitz` (figures/text vs tables).
+**Why:** Page-object bounding boxes (images, lines, rects, curves) for figure crops; PyMuPDF renders clips. Text stays in `fitz` blocks for overlap filtering.
 **Modules:** `ingestion/asset_extractor.py`
 
-- `pdfplumber.open` — open PDF for table pass
-- `page.extract_tables` — row/column grids saved as CSV assets
+- `pdfplumber.open` — second pass on the PDF for geometry only
+- `page.within_bbox` — restrict objects to the caption search band
+- `page.images` / `page.rects` / `page.lines` / `page.curves` — union non-text visuals into a tight clip rect
 
 ---
 
