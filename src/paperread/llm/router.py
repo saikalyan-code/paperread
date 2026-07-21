@@ -18,17 +18,42 @@ HEAVY_TASKS = {
 }
 
 
+def _estimate_tokens(text: str) -> int:
+    return max(1, len(text) // 3)
+
+
+def _truncate_to_token_budget(text: str, token_budget: int) -> str:
+    if token_budget <= 0:
+        return ""
+    max_chars = token_budget * 3
+    if len(text) <= max_chars:
+        return text
+    head = int(max_chars * 0.85)
+    tail = max_chars - head - 30
+    if tail <= 0:
+        return text[:max_chars]
+    return f"{text[:head]}\n\n[... truncated ...]\n\n{text[-tail:]}"
+
+
+def _fit_user_context(system: str, user: str) -> str:
+    reserved = (
+        settings.llm_max_output_tokens
+        + _estimate_tokens(system)
+        + 64  # message framing / tool overhead
+    )
+    input_budget = settings.llm_max_context_tokens - reserved
+    return _truncate_to_token_budget(user, max(256, input_budget))
+
+
 def _configure_env() -> None:
-    # vLLM uses OpenAI-compatible API
-    if settings.vllm_api_base:
-        os.environ.setdefault("OPENAI_API_BASE", settings.vllm_api_base.rstrip("/"))
-        key = settings.vllm_api_key or settings.openai_api_key or "EMPTY"
+    if settings.llama_cpp_api_base:
+        base = settings.llama_cpp_api_base.rstrip("/")
+        os.environ.setdefault("OPENAI_API_BASE", base)
+        key = settings.llama_cpp_api_key or settings.openai_api_key or "EMPTY"
         os.environ.setdefault("OPENAI_API_KEY", key)
     elif settings.openai_api_key:
         os.environ.setdefault("OPENAI_API_KEY", settings.openai_api_key)
 
-    if settings.ollama_base_url:
-        os.environ.setdefault("OLLAMA_API_BASE", settings.ollama_base_url)
     if settings.openrouter_api_key:
         os.environ.setdefault("OPENROUTER_API_KEY", settings.openrouter_api_key)
 
@@ -41,12 +66,18 @@ def get_model_for_task(task: str) -> str:
 def complete(task: str, system: str, user: str, *, temperature: float = 0.2) -> str:
     _configure_env()
     model = get_model_for_task(task)
+    user = _fit_user_context(system, user)
     messages = [
         {"role": "system", "content": system},
         {"role": "user", "content": user},
     ]
     try:
-        response = litellm.completion(model=model, messages=messages, temperature=temperature)
+        response = litellm.completion(
+            model=model,
+            messages=messages,
+            temperature=temperature,
+            max_tokens=settings.llm_max_output_tokens,
+        )
         return response.choices[0].message.content or ""
     except Exception as exc:
         if settings.llm_fallback_to_heavy and model != settings.llm_heavy_model:
@@ -54,6 +85,7 @@ def complete(task: str, system: str, user: str, *, temperature: float = 0.2) -> 
                 model=settings.llm_heavy_model,
                 messages=messages,
                 temperature=temperature,
+                max_tokens=settings.llm_max_output_tokens,
             )
             return response.choices[0].message.content or ""
         return f"[LLM unavailable for task {task}: {exc}]\n\nProvide analysis manually from source text."

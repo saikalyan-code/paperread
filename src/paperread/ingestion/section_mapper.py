@@ -30,9 +30,19 @@ def _canonicalize(title: str) -> str | None:
     return None
 
 
-def _is_heading(block: TextBlock, median_size: float) -> bool:
+def _is_title_line(text: str, title: str | None) -> bool:
+    if not title:
+        return False
+    line = text.strip().lower()
+    full = title.strip().lower()
+    return line in full or full.startswith(line) or line.startswith(full.split()[0])
+
+
+def _is_heading(block: TextBlock, median_size: float, *, title: str | None = None) -> bool:
     text = block.text.strip()
     if not text or len(text) > 120:
+        return False
+    if block.page == 1 and title and _is_title_line(text, title):
         return False
     if block.font_size >= median_size * 1.15:
         return True
@@ -43,7 +53,7 @@ def _is_heading(block: TextBlock, median_size: float) -> bool:
     return _canonicalize(text) is not None
 
 
-def map_sections(blocks: list[TextBlock]) -> list[Section]:
+def map_sections(blocks: list[TextBlock], *, title: str | None = None) -> list[Section]:
     if not blocks:
         return []
 
@@ -64,7 +74,7 @@ def map_sections(blocks: list[TextBlock]) -> list[Section]:
         buffer = []
 
     for block in blocks:
-        if _is_heading(block, median_size):
+        if _is_heading(block, median_size, title=title):
             flush()
             title = block.text.strip()
             current = Section(

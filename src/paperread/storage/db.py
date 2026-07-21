@@ -91,3 +91,40 @@ async def update_job(
             (new_status.value, json.dumps(new_progress), new_error, now, job_id),
         )
         await db.commit()
+
+
+def merge_job_progress_sync(job_id: str, **entries: str) -> None:
+    """Thread-safe progress patch for sync graph nodes (asyncio.to_thread)."""
+    import sqlite3
+
+    conn = sqlite3.connect(_db_path())
+    try:
+        row = conn.execute("SELECT progress FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+        if not row:
+            return
+        current = json.loads(row[0])
+        current.update(entries)
+        now = datetime.now(timezone.utc).isoformat()
+        conn.execute(
+            "UPDATE jobs SET progress = ?, updated_at = ? WHERE job_id = ?",
+            (json.dumps(current), now, job_id),
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def is_job_cancelled_sync(job_id: str) -> bool:
+    import sqlite3
+
+    conn = sqlite3.connect(_db_path())
+    try:
+        row = conn.execute("SELECT status FROM jobs WHERE job_id = ?", (job_id,)).fetchone()
+        return bool(row and row[0] == JobStatus.CANCELLED.value)
+    finally:
+        conn.close()
+
+
+async def is_job_cancelled(job_id: str) -> bool:
+    job = await get_job(job_id)
+    return job is not None and job.status == JobStatus.CANCELLED

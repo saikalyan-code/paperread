@@ -9,7 +9,7 @@ PDF upload
 
 Background job (service.py)
     → agents/graph.py (parallel section nodes a–j)
-    → llm/router.py (LiteLLM → vLLM or OpenRouter)
+    → llm/router.py (LiteLLM → llama.cpp or OpenRouter)
     → report/compiler.py (attach assets, compile Markdown)
     → data/artifacts/{paper_id}/report.md + report.json
 
@@ -24,7 +24,7 @@ Client
 - `pdf_parser.py` — PyMuPDF blocks + pymupdf4llm markdown
 - `section_mapper.py` — heading heuristics → canonical sections
 - `reference_extractor.py` — bibliography + in-text cites; `references_cited_in_sections()` for section b
-- `asset_extractor.py` — figures (PNG), tables (CSV), pseudocode
+- `asset_extractor.py` — figures (caption-guided page render PNG), pseudocode
 - `equation_extractor.py` — numbered/math blocks
 
 ### Agent pipeline
@@ -44,4 +44,4 @@ Both share storage. MCP can upload (path/base64), analyze, poll jobs, fetch repo
 
 ## Environment variables
 
-See `.env.example`. Critical: `VLLM_API_BASE`, `LLM_LIGHT_MODEL`, `LLM_HEAVY_MODEL`, `MCP_PORT`.
+See `.env.example`. Critical: `LLAMA_CPP_API_BASE`, `LLM_LIGHT_MODEL`, `LLM_HEAVY_MODEL`, `MCP_PORT`.

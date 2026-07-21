@@ -120,6 +120,29 @@ button:disabled {
   color: #fecaca;
 }
 
+.badge.cancelled {
+  background: #374151;
+  color: #e5e7eb;
+}
+
+.status-actions {
+  margin: 0.75rem 0;
+}
+
+button.danger {
+  background: var(--error);
+}
+
+button.danger:hover:not(:disabled) {
+  background: #dc2626;
+}
+
+.report-body .muted,
+p.muted {
+  color: var(--muted);
+  font-style: italic;
+}
+
 #progress-list {
   margin: 0.75rem 0 0;
   padding-left: 1.25rem;

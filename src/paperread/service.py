@@ -6,12 +6,15 @@ from pathlib import Path
 
 from paperread.agents.graph import run_analysis
 from paperread.agents.state import PaperAnalysisState
+from paperread.errors import JobCancelledError
 from paperread.ingestion.pipeline import ingest_pdf
 from paperread.models.schemas import JobStatus, ReportSectionId
 from paperread.storage import db
 from paperread.storage.files import file_storage
 
 ALL_SECTIONS = [sid.value for sid in ReportSectionId if sid != ReportSectionId.ASSETS]
+
+_active_jobs: dict[str, asyncio.Task] = {}
 
 
 async def run_paper_analysis(
@@ -30,7 +33,11 @@ async def run_paper_analysis(
 
         document = await asyncio.to_thread(ingest_pdf, pdf_path, paper_id, filename)
 
+        if await db.is_job_cancelled(job_id):
+            raise JobCancelledError(job_id)
+
         progress["ingestion"] = "completed"
+        progress["compile"] = "pending"
         await db.update_job(job_id, progress=progress)
 
         state: PaperAnalysisState = {
@@ -42,20 +49,18 @@ async def run_paper_analysis(
             "requested_sections": requested_sections or ALL_SECTIONS,
         }
 
-        for sid in state["requested_sections"]:
-            progress[sid] = "running"
-        await db.update_job(job_id, progress=progress)
-
         markdown, sections = await asyncio.to_thread(run_analysis, state)
 
-        for sid in state["requested_sections"]:
-            progress[sid] = "completed"
-        progress["compile"] = "completed"
-        await db.update_job(job_id, progress=progress)
+        if await db.is_job_cancelled(job_id):
+            raise JobCancelledError(job_id)
 
         file_storage.save_report(paper_id, markdown, sections)
-        await db.update_job(job_id, status=JobStatus.COMPLETED, progress=progress)
+        await db.update_job(job_id, status=JobStatus.COMPLETED)
+    except JobCancelledError:
+        return
     except Exception as exc:
+        if await db.is_job_cancelled(job_id):
+            return
         await db.update_job(
             job_id,
             status=JobStatus.FAILED,
@@ -71,6 +76,24 @@ def schedule_analysis(
     filename: str,
     requested_sections: list[str] | None = None,
 ) -> asyncio.Task:
-    return asyncio.create_task(
+    task = asyncio.create_task(
         run_paper_analysis(job_id, paper_id, pdf_path, filename, requested_sections)
     )
+    _active_jobs[job_id] = task
+
+    def _cleanup(t: asyncio.Task) -> None:
+        _active_jobs.pop(job_id, None)
+
+    task.add_done_callback(_cleanup)
+    return task
+
+
+async def cancel_analysis_job(job_id: str) -> bool:
+    job = await db.get_job(job_id)
+    if not job or job.status not in (JobStatus.PENDING, JobStatus.RUNNING):
+        return False
+    await db.update_job(job_id, status=JobStatus.CANCELLED)
+    task = _active_jobs.get(job_id)
+    if task and not task.done():
+        task.cancel()
+    return True

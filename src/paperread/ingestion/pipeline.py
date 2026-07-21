@@ -14,7 +14,7 @@ from paperread.storage.files import FileStorage, file_storage
 def ingest_pdf(pdf_path: Path, paper_id: str, filename: str, storage: FileStorage | None = None) -> PaperDocument:
     storage = storage or file_storage
     document, blocks = parse_pdf(pdf_path, paper_id, filename)
-    document.sections = map_sections(blocks)
+    document.sections = map_sections(blocks, title=document.title)
     document.references = extract_references(document.sections, document.full_text)
     assets_dir = storage.assets_dir(paper_id)
     document.assets = extract_assets(pdf_path, paper_id, assets_dir, document.sections, blocks)

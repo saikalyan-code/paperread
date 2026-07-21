@@ -36,7 +36,7 @@ def node_lit_review(state: PaperAnalysisState) -> dict:
     if not section_context:
         section_context = doc.full_text[:8000]
 
-    cited_refs = references_cited_in_sections(doc.sections, doc.references, *prior_work_sections)
+    cited_refs = references_cited_in_sections(doc.sections, doc.references, *prior_work_sections)[:50]
     ref_context = format_cited_references(cited_refs)
 
     context = (

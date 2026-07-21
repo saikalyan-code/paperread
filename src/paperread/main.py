@@ -4,13 +4,13 @@ import json
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import BackgroundTasks, FastAPI, File, HTTPException, Query, UploadFile
+from fastapi import FastAPI, File, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from paperread.config import settings
 from paperread.models.schemas import JobProgress, ReportResponse, UploadResponse
-from paperread.service import run_paper_analysis
+from paperread.service import cancel_analysis_job, schedule_analysis
 from paperread.storage import db
 from paperread.storage.files import file_storage, new_paper_id
 
@@ -46,7 +46,6 @@ async def health():
 
 @app.post("/papers/upload", response_model=UploadResponse)
 async def upload_paper(
-    background_tasks: BackgroundTasks,
     file: UploadFile = File(...),
     sections: str | None = Query(None, description="Comma-separated section ids a-j"),
 ):
@@ -64,16 +63,17 @@ async def upload_paper(
     requested = [s.strip() for s in sections.split(",")] if sections else None
     job = await db.create_job(paper_id)
 
-    background_tasks.add_task(
-        run_paper_analysis,
-        job.job_id,
-        paper_id,
-        pdf_path,
-        file.filename,
-        requested,
-    )
+    schedule_analysis(job.job_id, paper_id, pdf_path, file.filename, requested)
 
     return UploadResponse(job_id=job.job_id, paper_id=paper_id)
+
+
+@app.post("/jobs/{job_id}/cancel")
+async def cancel_job(job_id: str):
+    cancelled = await cancel_analysis_job(job_id)
+    if not cancelled:
+        raise HTTPException(status_code=409, detail="Job is not running or already finished")
+    return {"job_id": job_id, "status": "cancelled"}
 
 
 @app.get("/jobs/{job_id}", response_model=JobProgress)

@@ -31,19 +31,22 @@ def parse_pdf(pdf_path: Path, paper_id: str, filename: str) -> tuple[PaperDocume
                 if not text:
                     continue
                 max_size = max(s.get("size", 0) for s in spans)
-                bbox = block.get("bbox", [])
+                line_bbox = line.get("bbox") or block.get("bbox", [])
+                bbox = list(line_bbox) if line_bbox else []
                 blocks.append(
                     TextBlock(
                         text=text,
                         page=page_idx + 1,
                         font_size=max_size,
-                        bbox=list(bbox) if bbox else [],
+                        bbox=bbox,
                     )
                 )
                 full_parts.append(text)
 
     markdown = pymupdf4llm.to_markdown(str(pdf_path), pages=list(range(page_count)))
-    title = _extract_title(blocks)
+    meta_title = _clean_metadata_title(doc.metadata.get("title") if doc.metadata else None)
+    extracted_title = _extract_title(blocks)
+    title = _pick_best_title(extracted_title, meta_title)
 
     document = PaperDocument(
         paper_id=paper_id,
@@ -57,13 +60,95 @@ def parse_pdf(pdf_path: Path, paper_id: str, filename: str) -> tuple[PaperDocume
     return document, blocks
 
 
+def _clean_metadata_title(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    title = re.sub(r"\s+", " ", raw.strip())
+    if len(title) < 10:
+        return None
+    lowered = title.lower()
+    if lowered.startswith(("microsoft word", "untitled", "http://", "https://")):
+        return None
+    return title
+
+
+def _pick_best_title(extracted: str | None, meta: str | None) -> str | None:
+    """Prefer the fullest trustworthy title (metadata often has full multi-line titles)."""
+    if extracted and meta:
+        ex, me = extracted.strip(), meta.strip()
+        if me.lower().startswith(ex.lower()) and len(me) > len(ex):
+            return me
+        if len(me) > len(ex) and ex.lower() in me.lower():
+            return me
+        if len(ex) > len(me):
+            return ex
+    return extracted or meta
+
+
+def _title_region_max_font(first_page: list[TextBlock]) -> float:
+    """Max font among top-of-page lines only — avoids headers/footers on page 1."""
+    ordered = sorted(first_page, key=lambda b: (b.bbox[1] if len(b.bbox) >= 2 else 0.0, b.bbox[0] if b.bbox else 0.0))
+    top = ordered[: min(24, len(ordered))]
+    return max(b.font_size for b in top)
+
+
 def _extract_title(blocks: list[TextBlock]) -> str | None:
-    first_page = [b for b in blocks if b.page == 1]
+    first_page = [b for b in blocks if b.page == 1 and b.text.strip()]
     if not first_page:
         return None
-    candidates = sorted(first_page, key=lambda b: b.font_size, reverse=True)
-    for block in candidates[:5]:
+
+    skip_re = re.compile(
+        r"^(abstract|keywords|arxiv|introduction|references|doi\b|http|www\.|©|copyright)",
+        re.I,
+    )
+
+    def reading_order(b: TextBlock) -> tuple[float, float]:
+        y = b.bbox[1] if len(b.bbox) >= 2 else 0.0
+        x = b.bbox[0] if b.bbox else 0.0
+        return (y, x)
+
+    ordered = sorted(first_page, key=reading_order)
+    max_font = _title_region_max_font(first_page)
+
+    title_parts: list[str] = []
+    started = False
+    prev_bottom: float | None = None
+
+    for block in ordered:
         text = block.text.strip()
-        if 10 < len(text) < 300 and not re.match(r"^(abstract|keywords|arxiv)", text, re.I):
+        if not text:
+            continue
+        if skip_re.match(text):
+            if started:
+                break
+            continue
+
+        if not started:
+            if block.font_size >= max_font * 0.85 and len(text) >= 3:
+                started = True
+                title_parts.append(text)
+                prev_bottom = block.bbox[3] if len(block.bbox) >= 4 else None
+            continue
+
+        if block.font_size < max_font * 0.75:
+            break
+        if prev_bottom is not None and len(block.bbox) >= 4:
+            gap = block.bbox[1] - prev_bottom
+            line_height = max(block.bbox[3] - block.bbox[1], 8.0)
+            if gap > line_height * 2.5:
+                break
+        title_parts.append(text)
+        prev_bottom = block.bbox[3] if len(block.bbox) >= 4 else prev_bottom
+        if sum(len(part) for part in title_parts) > 600:
+            break
+
+    title = re.sub(r"\s+", " ", " ".join(title_parts)).strip()
+    if len(title) >= 10:
+        return title
+
+    # Fallback: largest single line on page 1
+    for block in sorted(first_page, key=lambda b: b.font_size, reverse=True):
+        text = block.text.strip()
+        if 10 <= len(text) <= 600 and not skip_re.match(text):
             return text
     return first_page[0].text.strip() if first_page else None

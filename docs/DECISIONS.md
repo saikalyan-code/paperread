@@ -4,8 +4,8 @@ Record of intentional choices — avoid reversing without discussion.
 
 | Decision | Rationale |
 |----------|-----------|
-| vLLM for local inference | Faster GPU serving; OpenAI-compatible via LiteLLM |
-| Same vLLM model for light + heavy (default) | Local test without API keys |
+| llama.cpp + Gemma 4 E2B for local inference | CPU-friendly, GGUF, OpenAI-compatible `/v1` API |
+| Same local model for light + heavy (default) | Local test without API keys |
 | Separate MCP Docker service | Isolate agent tools from API/Web UI; port 8002 |
 | Custom PyMuPDF ingestion | Control over assets/equations; no hidden LLM in parse step |
 | Section b = prior work overview | Only studies cited in intro/background/methods — not every bibliography entry |

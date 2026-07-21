@@ -112,7 +112,7 @@ async def list_references(paper_id: str) -> str:
 
 @mcp.tool()
 async def extract_assets(paper_id: str) -> str:
-    """List extracted figures, tables, and pseudocode for a paper."""
+    """List extracted figures and pseudocode for a paper."""
     doc = file_storage.load_document(paper_id)
     if not doc:
         return "Document not found. Run analysis first."

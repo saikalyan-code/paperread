@@ -30,7 +30,7 @@ def _target_section(asset: Asset) -> ReportSectionId:
 
 
 def attach_assets_to_sections(document: PaperDocument, sections: list[ReportSection]) -> list[ReportSection]:
-    """Place extracted figures/tables/pseudocode into the matching report sections (a–j)."""
+    """Place extracted figures/pseudocode into the matching report sections (a–j)."""
     if not document.assets:
         return sections
 
@@ -38,6 +38,8 @@ def attach_assets_to_sections(document: PaperDocument, sections: list[ReportSect
     filenames_by_section: dict[ReportSectionId, list[str]] = {s.section_id: list(s.assets) for s in sections}
 
     for asset in document.assets:
+        if asset.asset_type == "figure":
+            continue
         target = _target_section(asset)
         if target not in filenames_by_section:
             filenames_by_section[target] = []
@@ -52,6 +54,19 @@ def attach_assets_to_sections(document: PaperDocument, sections: list[ReportSect
     return updated
 
 
+def persist_report_snapshot(document: PaperDocument, sections_dict: dict[str, ReportSection]) -> None:
+    """Write report.md/json with whatever sections are done so far."""
+    from paperread.storage.files import file_storage
+
+    ordered_ids = [
+        sid for sid in ReportSectionId if sid.value in sections_dict and sid != ReportSectionId.ASSETS
+    ]
+    sections = [sections_dict[sid.value] for sid in ordered_ids]
+    sections = attach_assets_to_sections(document, sections)
+    markdown = compile_report(document, sections)
+    file_storage.save_report(document.paper_id, markdown, sections)
+
+
 def compile_report(document: PaperDocument, sections: list[ReportSection]) -> str:
     asset_by_filename = {a.filename: a for a in document.assets}
 
@@ -61,7 +76,7 @@ def compile_report(document: PaperDocument, sections: list[ReportSection]) -> st
         f"**Paper ID:** {document.paper_id}",
     ]
     if document.title:
-        lines.append(f"**Title:** {document.title}")
+        lines.extend(["", f"## {document.title}", ""])
     lines.extend(["", "---", ""])
 
     for section in sections:
@@ -70,7 +85,7 @@ def compile_report(document: PaperDocument, sections: list[ReportSection]) -> st
         lines.append(section.content)
         if section.assets:
             lines.append("")
-            lines.append("### Figures, Tables, and Assets")
+            lines.append("### Figures and Assets")
             for filename in section.assets:
                 asset = asset_by_filename.get(filename)
                 if asset:
