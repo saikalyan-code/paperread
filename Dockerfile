@@ -10,7 +10,10 @@ COPY pyproject.toml README.md ./
 COPY src ./src
 COPY scripts ./scripts
 
-RUN pip install --no-cache-dir .
+RUN pip install --no-cache-dir \
+        "litellm==1.93.0" \
+        "mcp==1.28.1" \
+    && pip install --no-cache-dir .
 
 RUN useradd -m appuser
 RUN mkdir -p /app/uploads /app/data && chown -R appuser:appuser /app

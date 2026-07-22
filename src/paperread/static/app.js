@@ -1,5 +1,7 @@
 const form = document.getElementById("upload-form");
 const fileInput = document.getElementById("pdf-file");
+const fileLabel = document.getElementById("file-label");
+const dropzone = document.getElementById("dropzone");
 const submitBtn = document.getElementById("submit-btn");
 const stopBtn = document.getElementById("stop-btn");
 const statusCard = document.getElementById("status-card");
@@ -7,13 +9,53 @@ const reportCard = document.getElementById("report-card");
 const paperIdEl = document.getElementById("paper-id");
 const jobIdEl = document.getElementById("job-id");
 const jobStatusEl = document.getElementById("job-status");
-const progressList = document.getElementById("progress-list");
+const progressWrap = document.getElementById("progress-wrap");
+const progressBar = document.getElementById("progress-bar");
+const progressFill = document.getElementById("progress-fill");
+const progressLabel = document.getElementById("progress-label");
+
+const PROGRESS_STEPS = ["ingestion", ..."abcdefghij".split(""), "compile"];
 const errorMsg = document.getElementById("error-msg");
 const reportContent = document.getElementById("report-content");
 const downloadBtn = document.getElementById("download-md");
 
 let currentMarkdown = "";
 let completedSectionCount = 0;
+
+function setSelectedFile(file) {
+  if (!file) {
+    fileLabel.textContent = "No file selected";
+    return;
+  }
+  fileLabel.textContent = file.name;
+}
+
+fileInput.addEventListener("change", () => {
+  setSelectedFile(fileInput.files[0]);
+});
+
+["dragenter", "dragover"].forEach((ev) => {
+  dropzone.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dropzone.classList.add("dragover");
+  });
+});
+
+["dragleave", "drop"].forEach((ev) => {
+  dropzone.addEventListener(ev, (e) => {
+    e.preventDefault();
+    dropzone.classList.remove("dragover");
+  });
+});
+
+dropzone.addEventListener("drop", (e) => {
+  const file = e.dataTransfer?.files?.[0];
+  if (!file || !file.name.toLowerCase().endsWith(".pdf")) return;
+  const dt = new DataTransfer();
+  dt.items.add(file);
+  fileInput.files = dt.files;
+  setSelectedFile(file);
+});
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();
@@ -25,7 +67,8 @@ form.addEventListener("submit", async (e) => {
   reportCard.classList.remove("hidden");
   statusCard.classList.remove("hidden");
   errorMsg.classList.add("hidden");
-  progressList.innerHTML = "";
+  setProgressBar(0);
+  progressWrap.hidden = false;
   reportContent.innerHTML = "<p class=\"muted\">Sections appear here as they complete…</p>";
   completedSectionCount = 0;
   currentMarkdown = "";
@@ -100,18 +143,33 @@ async function refreshReportIfNewSections(job, paperId) {
   await loadReport(paperId, false);
 }
 
+function progressPercent(progress, jobStatus) {
+  if (jobStatus === "completed") return 100;
+  let completed = 0;
+  let running = false;
+  for (const step of PROGRESS_STEPS) {
+    const state = progress[step];
+    if (state === "completed") completed += 1;
+    else if (state === "running") running = true;
+  }
+  const fraction = (completed + (running ? 0.5 : 0)) / PROGRESS_STEPS.length;
+  return Math.min(100, Math.round(fraction * 100));
+}
+
+function setProgressBar(percent) {
+  progressFill.style.width = `${percent}%`;
+  progressBar.setAttribute("aria-valuenow", String(percent));
+  progressLabel.textContent = `${percent}%`;
+}
+
 function updateStatus(job, startedAt = Date.now()) {
   const elapsedMin = Math.floor((Date.now() - startedAt) / 60000);
   jobStatusEl.textContent = `${job.status} · ${elapsedMin}m`;
   jobStatusEl.className = `badge ${job.status}`;
 
-  progressList.innerHTML = "";
   const progress = job.progress || {};
-  for (const [key, value] of Object.entries(progress)) {
-    const li = document.createElement("li");
-    li.textContent = `${key}: ${value}`;
-    progressList.appendChild(li);
-  }
+  setProgressBar(progressPercent(progress, job.status));
+  progressWrap.hidden = false;
 }
 
 async function loadReport(paperId, required = true) {

@@ -78,10 +78,11 @@ Runtime packages live in `pyproject.toml`. When adding one, append a section bel
 
 ### pymupdf4llm
 
-**Why:** Markdown export tuned for LLM context; reimplementing layout-to-markdown on raw `fitz` blocks is brittle.
-**Modules:** `ingestion/pdf_parser.py`
+**Why:** Markdown export tuned for LLM context; layout `picture` regions exported as PNGs for figures.
+**Modules:** `ingestion/pdf_parser.py`, `ingestion/pymupdf4llm_figures.py`
 
 - `to_markdown` — page-limited markdown sidecar for agent prompts
+- `to_markdown(..., write_images=True, image_path=...)` — layout picture clips on caption pages (`FIGURE_BBOX_BACKEND=pymupdf4llm`)
 
 ### pdfplumber
 
@@ -91,6 +92,8 @@ Runtime packages live in `pyproject.toml`. When adding one, append a section bel
 - `pdfplumber.open` — second pass on the PDF for geometry only
 - `page.within_bbox` — restrict objects to the caption search band
 - `page.images` / `page.rects` / `page.lines` / `page.curves` — union non-text visuals into a tight clip rect
+
+Used when `FIGURE_BBOX_BACKEND=heuristic`.
 
 ---
 

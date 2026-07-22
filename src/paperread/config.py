@@ -31,6 +31,11 @@ class Settings(BaseSettings):
     max_pdf_pages: int = 100
     job_concurrency: int = 1
 
+    # Figure crops: heuristic (PyMuPDF/pdfplumber) or pymupdf4llm layout pictures
+    figure_bbox_backend: str = "heuristic"
+    # Overview figures only (1–2 when present in front matter; cap via MAX_OVERVIEW_FIGURES)
+    max_overview_figures: int = 2
+
     # LLM context budget (match llama-server -c / slot size; default fits 4096 ctx)
     llm_max_context_tokens: int = 4096
     llm_max_output_tokens: int = 1024

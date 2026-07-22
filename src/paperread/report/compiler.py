@@ -83,7 +83,6 @@ def compile_report(document: PaperDocument, sections: list[ReportSection]) -> st
         lines.append(section.content)
         if section.assets:
             lines.append("")
-            lines.append("### Figures and Assets")
             for filename in section.assets:
                 asset = asset_by_filename.get(filename)
                 if asset:
@@ -98,16 +97,16 @@ def compile_report(document: PaperDocument, sections: list[ReportSection]) -> st
 
 
 def _format_asset(paper_id: str, asset: Asset) -> str:
-    header = f"**{asset.id}** ({asset.asset_type}, page {asset.page})"
-    if asset.caption:
-        header += f" — {asset.caption}"
-
     if asset.asset_type == "figure":
-        body = f"![{asset.id}](/papers/{paper_id}/assets/{asset.filename})"
-    elif asset.asset_type == "table":
+        alt = asset.id.replace("]", "\\]")
+        return f"![{alt}](/papers/{paper_id}/assets/{asset.filename})"
+
+    if asset.asset_type == "table":
         body = f"[Download table CSV](/papers/{paper_id}/assets/{asset.filename})"
     elif asset.asset_type == "pseudocode":
         body = f"[Download pseudocode](/papers/{paper_id}/assets/{asset.filename})"
     else:
         body = f"[{asset.filename}](/papers/{paper_id}/assets/{asset.filename})"
-    return f"{header}\n\n{body}"
+    if asset.caption:
+        return f"{asset.caption.strip()}\n\n{body}"
+    return body

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import traceback
 from pathlib import Path
 
@@ -14,6 +15,7 @@ from paperread.storage.files import file_storage
 
 ALL_SECTIONS = [sid.value for sid in ReportSectionId if sid != ReportSectionId.ASSETS]
 
+logger = logging.getLogger(__name__)
 _active_jobs: dict[str, asyncio.Task] = {}
 
 
@@ -61,6 +63,7 @@ async def run_paper_analysis(
     except Exception as exc:
         if await db.is_job_cancelled(job_id):
             return
+        logger.exception("Job %s failed for paper %s", job_id, paper_id)
         await db.update_job(
             job_id,
             status=JobStatus.FAILED,
