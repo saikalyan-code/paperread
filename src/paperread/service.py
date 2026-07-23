@@ -7,6 +7,8 @@ from pathlib import Path
 
 from paperread.agents.graph import run_analysis
 from paperread.agents.state import PaperAnalysisState
+from paperread.agents import staging_store
+from paperread.config import settings
 from paperread.errors import JobCancelledError
 from paperread.ingestion.pipeline import ingest_pdf
 from paperread.models.schemas import JobStatus, ReportSectionId
@@ -14,6 +16,15 @@ from paperread.storage import db
 from paperread.storage.files import file_storage
 
 ALL_SECTIONS = [sid.value for sid in ReportSectionId if sid != ReportSectionId.ASSETS]
+
+PROGRESS_STEPS = ["ingestion"]
+_pipeline = settings.report_pipeline.lower().strip()
+if _pipeline == "staging":
+    PROGRESS_STEPS.append("staging")
+elif _pipeline == "section":
+    PROGRESS_STEPS.append("section_index")
+PROGRESS_STEPS.extend(ALL_SECTIONS)
+PROGRESS_STEPS.append("compile")
 
 logger = logging.getLogger(__name__)
 _active_jobs: dict[str, asyncio.Task] = {}
@@ -26,7 +37,7 @@ async def run_paper_analysis(
     filename: str,
     requested_sections: list[str] | None = None,
 ) -> None:
-    progress = {s: "pending" for s in (requested_sections or ALL_SECTIONS)}
+    progress = {s: "pending" for s in PROGRESS_STEPS}
     await db.update_job(job_id, status=JobStatus.RUNNING, progress=progress)
 
     try:
@@ -57,6 +68,8 @@ async def run_paper_analysis(
             raise JobCancelledError(job_id)
 
         file_storage.save_report(paper_id, markdown, sections)
+        if not settings.keep_report_staging:
+            staging_store.clear_staging(paper_id)
         await db.update_job(job_id, status=JobStatus.COMPLETED)
     except JobCancelledError:
         return

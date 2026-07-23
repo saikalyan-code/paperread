@@ -19,6 +19,8 @@ CANONICAL_ALIASES: dict[str, list[str]] = {
     "appendix": ["appendix", "supplementary"],
 }
 
+BACK_MATTER_CANONICAL = frozenset({"references", "appendix", "supplementary"})
+
 
 def _canonicalize(title: str) -> str | None:
     normalized = re.sub(r"^\d+(\.\d+)*\s*", "", title.lower()).strip()
@@ -103,6 +105,47 @@ def map_sections(blocks: list[TextBlock], *, title: str | None = None) -> list[S
             )
         )
     return sections
+
+
+def block_canonicals(
+    blocks: list[TextBlock],
+    *,
+    title: str | None = None,
+) -> list[str | None]:
+    """Document-order canonical label per block (same rules as map_sections)."""
+    if not blocks:
+        return []
+
+    sizes = [b.font_size for b in blocks if b.font_size > 0]
+    median_size = sorted(sizes)[len(sizes) // 2] if sizes else 12.0
+    current_canonical: str | None = None
+    heading_title = title
+    out: list[str | None] = []
+
+    for block in blocks:
+        if _is_heading(block, median_size, title=heading_title):
+            heading_title = block.text.strip()
+            current_canonical = _canonicalize(heading_title)
+            out.append(current_canonical)
+        else:
+            if current_canonical is None:
+                current_canonical = "preamble"
+            out.append(current_canonical)
+    return out
+
+
+def filter_body_blocks(
+    blocks: list[TextBlock],
+    *,
+    title: str | None = None,
+) -> list[TextBlock]:
+    """Drop references / appendix / supplementary tail; keep same-page body before those headings."""
+    labels = block_canonicals(blocks, title=title)
+    return [
+        block
+        for block, canonical in zip(blocks, labels)
+        if canonical not in BACK_MATTER_CANONICAL
+    ]
 
 
 def get_section_text(sections: list[Section], *canonical_names: str) -> str:

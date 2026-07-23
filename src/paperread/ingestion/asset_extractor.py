@@ -8,11 +8,11 @@ import fitz
 import pdfplumber
 
 from paperread.config import settings
+from paperread.ingestion.body_range import back_matter_mask
+from paperread.ingestion.section_mapper import BACK_MATTER_CANONICAL
 from paperread.models.schemas import Asset, Section, TextBlock
 
 logger = logging.getLogger(__name__)
-
-_SKIP_SECTIONS = frozenset({"appendix", "supplementary", "references"})
 
 # Figures without a "Figure N" caption are skipped.
 _FIGURE_CAPTION_RE = re.compile(
@@ -57,8 +57,8 @@ def _overview_figure_limit() -> int:
 
 
 def _select_overview_figure_nums(
-    candidates: dict[int, tuple[int, str, list[float], int]],
-    excluded_pages: set[int],
+    candidates: dict[int, tuple[int, str, list[float], int, int]],
+    back_matter: list[bool],
     sections: list[Section],
 ) -> list[int]:
     """Pick up to two early overview figures (1 only, or 1+2 when both are in front matter)."""
@@ -68,7 +68,7 @@ def _select_overview_figure_nums(
         fig_num: entry
         for fig_num, entry in candidates.items()
         if fig_num <= 2
-        and entry[0] not in excluded_pages
+        and not back_matter[entry[4]]
         and _is_extractable_figure_caption(entry[1])
         and entry[0] <= front_last
     }
@@ -136,23 +136,16 @@ def extract_assets(
     assets_dir: Path,
     sections: list[Section],
     blocks: list[TextBlock],
+    *,
+    title: str | None = None,
 ) -> list[Asset]:
     """Extract caption-guided figure PNGs and pseudocode blocks."""
-    excluded_pages = _excluded_pages(sections)
+    back_matter = back_matter_mask(blocks, title=title)
     assets: list[Asset] = []
-    assets.extend(_extract_figures_from_captions(pdf_path, assets_dir, blocks, excluded_pages, sections))
-    assets.extend(_extract_pseudocode(blocks, assets_dir, excluded_pages))
+    assets.extend(_extract_figures_from_captions(pdf_path, assets_dir, blocks, back_matter, sections))
+    assets.extend(_extract_pseudocode(blocks, assets_dir, back_matter))
     _assign_section_hints(assets, sections)
     return assets
-
-
-def _excluded_pages(sections: list[Section]) -> set[int]:
-    pages: set[int] = set()
-    for section in sections:
-        if section.canonical in _SKIP_SECTIONS:
-            for page in range(section.page_start, section.page_end + 1):
-                pages.add(page)
-    return pages
 
 
 _MAX_CAPTION_CHARS = 1200
@@ -572,13 +565,13 @@ def _extract_figures_from_captions(
     pdf_path: Path,
     assets_dir: Path,
     blocks: list[TextBlock],
-    excluded_pages: set[int],
+    back_matter: list[bool],
     sections: list[Section],
 ) -> list[Asset]:
-    candidates: dict[int, tuple[int, str, list[float], int]] = {}
+    candidates: dict[int, tuple[int, str, list[float], int, int]] = {}
 
-    for block in blocks:
-        if block.page in excluded_pages or len(block.bbox) < 4:
+    for idx, block in enumerate(blocks):
+        if back_matter[idx] or len(block.bbox) < 4:
             continue
         parsed = _parse_figure_caption(block.text)
         if not parsed:
@@ -588,15 +581,15 @@ def _extract_figures_from_captions(
         quality = _caption_quality(caption)
         prev = candidates.get(fig_num)
         if prev is None or quality > prev[3] or (quality == prev[3] and block.page < prev[0]):
-            candidates[fig_num] = (block.page, caption, caption_bbox, quality)
+            candidates[fig_num] = (block.page, caption, caption_bbox, quality, idx)
 
     captions_by_page: dict[int, list[tuple[int, str, list[float]]]] = {}
-    overview_nums = _select_overview_figure_nums(candidates, excluded_pages, sections)
+    overview_nums = _select_overview_figure_nums(candidates, back_matter, sections)
     if not overview_nums:
         return []
 
     for fig_num in overview_nums:
-        page_num, caption, bbox, _quality = candidates[fig_num]
+        page_num, caption, bbox, _quality, _idx = candidates[fig_num]
         captions_by_page.setdefault(page_num, []).append((fig_num, caption, bbox))
 
     if not captions_by_page:
@@ -612,7 +605,7 @@ def _extract_figures_from_captions(
                 pdf_path,
                 assets_dir,
                 captions_by_page,
-                excluded_pages,
+                set(),
                 max_figures=fig_limit,
             )
             if assets and _pymupdf4llm_figure_assets_ok(assets_dir, assets):
@@ -630,20 +623,21 @@ def _extract_figures_from_captions(
 def _extract_pseudocode(
     blocks: list[TextBlock],
     assets_dir: Path,
-    excluded_pages: set[int],
+    back_matter: list[bool],
 ) -> list[Asset]:
     assets: list[Asset] = []
     algo_pattern = re.compile(r"algorithm\s+\d+", re.I)
     buffer: list[str] = []
-    start_page = 0
+    start_idx = 0
     algo_idx = 1
 
     def flush() -> None:
-        nonlocal algo_idx, buffer, start_page
-        if start_page in excluded_pages:
+        nonlocal algo_idx, buffer, start_idx
+        if buffer and back_matter[start_idx]:
             buffer = []
             return
         if len(buffer) >= 3:
+            page = blocks[start_idx].page
             filename = f"pseudo_{algo_idx}.txt"
             (assets_dir / filename).write_text("\n".join(buffer), encoding="utf-8")
             assets.append(
@@ -651,21 +645,21 @@ def _extract_pseudocode(
                     id=f"pseudo_{algo_idx}",
                     asset_type="pseudocode",
                     filename=filename,
-                    page=start_page,
+                    page=page,
                     caption=buffer[0][:120] if buffer else None,
                 )
             )
             algo_idx += 1
         buffer = []
 
-    for block in blocks:
-        if block.page in excluded_pages:
+    for idx, block in enumerate(blocks):
+        if back_matter[idx]:
             flush()
             buffer = []
             continue
         if algo_pattern.search(block.text):
             flush()
-            start_page = block.page
+            start_idx = idx
             buffer = [block.text]
         elif buffer and (block.text.startswith(" ") or block.text.startswith("\t") or len(block.text) < 100):
             buffer.append(block.text)
@@ -678,7 +672,7 @@ def _extract_pseudocode(
 def _assign_section_hints(assets: list[Asset], sections: list[Section]) -> None:
     for asset in assets:
         for section in sections:
-            if section.canonical in _SKIP_SECTIONS:
+            if section.canonical in BACK_MATTER_CANONICAL:
                 continue
             if section.page_start <= asset.page <= section.page_end:
                 asset.section_hint = section.canonical or section.title

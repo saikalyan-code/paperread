@@ -11,6 +11,7 @@ class PaperAnalysisState(TypedDict, total=False):
     job_id: str
     document: PaperDocument
     report_sections: Annotated[dict[str, ReportSection], operator.or_]
+    section_materials: dict[str, str]
     errors: Annotated[list[str], operator.add]
     requested_sections: list[str]
 

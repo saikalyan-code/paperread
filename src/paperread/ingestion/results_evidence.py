@@ -99,6 +99,39 @@ def _caption_units(assets: list[Asset]) -> list[ResultSectionUnit]:
     return units
 
 
+def limit_result_agent_units(
+    units: list[ResultSectionUnit],
+    *,
+    max_units: int,
+) -> list[ResultSectionUnit]:
+    """Keep the most result-dense sections; avoids 100+ LLM calls on long papers."""
+    if max_units <= 0 or len(units) <= max_units:
+        return units
+
+    picked: list[ResultSectionUnit] = []
+    seen: set[str] = set()
+
+    def add(u: ResultSectionUnit) -> None:
+        if u.unit_id in seen or len(picked) >= max_units:
+            return
+        seen.add(u.unit_id)
+        picked.append(u)
+
+    for canonical in ("results", "experiments"):
+        for u in units:
+            if u.canonical == canonical:
+                add(u)
+    for u in units:
+        if u.unit_id.startswith("asset_"):
+            add(u)
+    for u in units:
+        if u.priority and u.numeric_score >= 2:
+            add(u)
+    for u in units:
+        add(u)
+    return picked[:max_units]
+
+
 def collect_result_section_units(document: PaperDocument) -> list[ResultSectionUnit]:
     """All ingestable sections/captions that may contain empirical results."""
     units = _section_units_from_doc(document.sections)

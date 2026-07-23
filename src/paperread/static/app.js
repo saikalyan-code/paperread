@@ -14,7 +14,12 @@ const progressBar = document.getElementById("progress-bar");
 const progressFill = document.getElementById("progress-fill");
 const progressLabel = document.getElementById("progress-label");
 
-const PROGRESS_STEPS = ["ingestion", ..."abcdefghij".split(""), "compile"];
+const SECTION_STEPS = "abcdefghij".split("");
+const PROGRESS_ORDER = ["ingestion", "staging", "section_index", ...SECTION_STEPS, "compile"];
+
+function orderedProgressSteps(progress) {
+  return PROGRESS_ORDER.filter((s) => s in progress);
+}
 const errorMsg = document.getElementById("error-msg");
 const reportContent = document.getElementById("report-content");
 const downloadBtn = document.getElementById("download-md");
@@ -145,14 +150,16 @@ async function refreshReportIfNewSections(job, paperId) {
 
 function progressPercent(progress, jobStatus) {
   if (jobStatus === "completed") return 100;
+  const steps = orderedProgressSteps(progress);
+  if (!steps.length) return jobStatus === "completed" ? 100 : 0;
   let completed = 0;
   let running = false;
-  for (const step of PROGRESS_STEPS) {
+  for (const step of steps) {
     const state = progress[step];
     if (state === "completed") completed += 1;
     else if (state === "running") running = true;
   }
-  const fraction = (completed + (running ? 0.5 : 0)) / PROGRESS_STEPS.length;
+  const fraction = (completed + (running ? 0.5 : 0)) / steps.length;
   return Math.min(100, Math.round(fraction * 100));
 }
 

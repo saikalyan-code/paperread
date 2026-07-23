@@ -4,8 +4,9 @@ from collections.abc import Callable
 
 from langgraph.graph import END, START, StateGraph
 
-from paperread.agents.nodes import NODE_MAP, node_compile
+from paperread.agents.nodes import NODE_MAP, node_compile, node_section_index, node_staging
 from paperread.agents.state import PaperAnalysisState
+from paperread.config import settings
 from paperread.models.schemas import ReportSection, ReportSectionId
 from paperread.errors import JobCancelledError
 from paperread.report.compiler import attach_assets_to_sections, compile_report, persist_report_snapshot
@@ -16,6 +17,22 @@ def _should_run(section_id: str, requested: list[str] | None) -> bool:
     if not requested:
         return True
     return section_id in requested
+
+
+def _uses_staging() -> bool:
+    return settings.report_pipeline.lower().strip() == "staging"
+
+
+def _uses_section_index() -> bool:
+    return settings.report_pipeline.lower().strip() == "section"
+
+
+def _pre_index_step() -> str | None:
+    if _uses_staging():
+        return "staging"
+    if _uses_section_index():
+        return "section_index"
+    return None
 
 
 def _with_progress(
@@ -50,18 +67,31 @@ def build_graph(requested_sections: list[str] | None = None):
     graph = StateGraph(PaperAnalysisState)
 
     active = [sid for sid in NODE_MAP if _should_run(sid, requested_sections)]
+    chain: list[str] = []
+    pre = _pre_index_step()
+    if pre:
+        chain.append(pre)
+    chain.extend(active)
 
-    for i, sid in enumerate(active):
-        next_step = active[i + 1] if i + 1 < len(active) else "compile"
-        graph.add_node(sid, _with_progress(sid, NODE_MAP[sid], next_step=next_step))
+    index_nodes = {
+        "staging": node_staging,
+        "section_index": node_section_index,
+    }
+
+    for i, step in enumerate(chain):
+        next_step = chain[i + 1] if i + 1 < len(chain) else "compile"
+        if step in index_nodes:
+            graph.add_node(step, _with_progress(step, index_nodes[step], next_step=next_step))
+        else:
+            graph.add_node(step, _with_progress(step, NODE_MAP[step], next_step=next_step))
 
     graph.add_node("compile", _with_progress("compile", node_compile))
 
-    if active:
-        graph.add_edge(START, active[0])
-        for prev, nxt in zip(active, active[1:]):
+    if chain:
+        graph.add_edge(START, chain[0])
+        for prev, nxt in zip(chain, chain[1:]):
             graph.add_edge(prev, nxt)
-        graph.add_edge(active[-1], "compile")
+        graph.add_edge(chain[-1], "compile")
     else:
         graph.add_edge(START, "compile")
 

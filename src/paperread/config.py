@@ -36,9 +36,18 @@ class Settings(BaseSettings):
     # Overview figures only (1–2 when present in front matter; cap via MAX_OVERVIEW_FIGURES)
     max_overview_figures: int = 2
 
+    # Results agent (section g): cap LLM calls for local inference
+    max_result_agent_units: int = 8
+    max_result_agent_loops: int = 1
+
+    report_pipeline: str = "section"
+    staging_batch_max_tokens: int = 3500
+    staging_max_tool_turns: int = 2
+    keep_report_staging: bool = False
+
     # LLM context budget (match llama-server -c / slot size; default fits 4096 ctx)
     llm_max_context_tokens: int = 4096
-    llm_max_output_tokens: int = 1024
+    llm_max_output_tokens: int = 2048
 
 
 settings = Settings()
