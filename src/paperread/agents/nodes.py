@@ -3,6 +3,7 @@ from __future__ import annotations
 from paperread.agents.state import PaperAnalysisState, SECTION_TITLES
 from paperread.ingestion.reference_extractor import format_cited_references, references_cited_in_sections
 from paperread.ingestion.section_mapper import get_section_text
+from paperread.agents.results_agent import run_results_agent
 from paperread.llm.prompts import SECTION_PROMPTS
 from paperread.llm.router import complete
 from paperread.models.schemas import ReportSection, ReportSectionId
@@ -91,8 +92,7 @@ def node_experiments(state: PaperAnalysisState) -> dict:
 
 def node_results(state: PaperAnalysisState) -> dict:
     doc = state["document"]
-    context = _section_text(doc, "results", "experiments") or doc.full_text[:6000]
-    content = complete("results_overview", SECTION_PROMPTS["results_overview"], context)
+    content = run_results_agent(doc)
     return {
         "report_sections": {
             ReportSectionId.RESULTS.value: _make_section(ReportSectionId.RESULTS, content)
