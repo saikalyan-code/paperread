@@ -37,8 +37,10 @@ For each dataset: name, brief description, size/scope if mentioned, and role in 
     "experiments_overview": _section_prompt("""Summarize all experiments conducted (150-300 words).
 Include: baselines compared, ablations, hyperparameter settings, and evaluation protocol if mentioned."""),
 
-    "results_overview": _section_prompt("""Summarize key results and evaluation metrics (200-400 words).
-Report numeric findings when available. Mention tables/figures referenced in the results section."""),
+    "results_overview": _section_prompt("""You synthesize empirical results from structured fact lists gathered across the paper.
+Always include a "Key numbers" subsection with bullets: metric, reported value (with units), dataset/task, and baseline/comparison when known.
+Follow with a narrative (200-400 words) explaining main findings. Every number in the narrative must appear in the fact lists.
+If fact lists are sparse, state what was and was not reported — do not invent metrics."""),
 
     "new_metrics": _section_prompt("""Analyze whether the paper introduces new metrics or benchmark data.
 If yes: explain each metric/benchmark in detail — definition, motivation, how computed, and why introduced.
