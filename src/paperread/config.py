@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     max_pdf_pages: int = 100
     job_concurrency: int = 1
 
+    # PDF text/structure: grobid (TEI) or pymupdf (local heuristic)
+    pdf_parser_backend: str = "grobid"
+    grobid_url: str = "http://grobid:8070"
+    grobid_timeout: float = 300.0
+    grobid_fallback_pymupdf: bool = True
+
     # Figure crops: heuristic (PyMuPDF/pdfplumber) or pymupdf4llm layout pictures
     figure_bbox_backend: str = "heuristic"
     # Overview figures only (1–2 when present in front matter; cap via MAX_OVERVIEW_FIGURES)

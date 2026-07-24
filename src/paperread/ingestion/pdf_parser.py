@@ -7,10 +7,24 @@ import fitz
 import pymupdf4llm
 
 from paperread.config import settings
+from paperread.ingestion.grobid_client import GrobidError
 from paperread.models.schemas import PaperDocument, TextBlock
 
 
 def parse_pdf(pdf_path: Path, paper_id: str, filename: str) -> tuple[PaperDocument, list[TextBlock]]:
+    backend = settings.pdf_parser_backend.lower()
+    if backend == "grobid":
+        from paperread.ingestion.grobid_parser import parse_pdf_grobid
+
+        try:
+            return parse_pdf_grobid(pdf_path, paper_id, filename)
+        except GrobidError:
+            if not settings.grobid_fallback_pymupdf:
+                raise
+    return _parse_pdf_pymupdf(pdf_path, paper_id, filename)
+
+
+def _parse_pdf_pymupdf(pdf_path: Path, paper_id: str, filename: str) -> tuple[PaperDocument, list[TextBlock]]:
     doc = fitz.open(pdf_path)
     page_count = min(len(doc), settings.max_pdf_pages)
 

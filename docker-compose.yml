@@ -1,11 +1,27 @@
 services:
+  grobid:
+    image: grobid/grobid:0.8.1
+    ports:
+      - "8070:8070"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8070/api/isalive"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s
+
   paperread:
     build: .
     ports:
       - "8000:8000"
     env_file:
       - .env
+    depends_on:
+      grobid:
+        condition: service_healthy
     environment:
+      GROBID_URL: ${GROBID_URL:-http://grobid:8070}
+      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-grobid}
       LLAMA_CPP_API_BASE: ${LLAMA_CPP_API_BASE:-http://llama-cpp:8080/v1}
       LLM_LIGHT_MODEL: ${LLM_LIGHT_MODEL:-openai/gemma-4-E2B-it}
       LLM_HEAVY_MODEL: ${LLM_HEAVY_MODEL:-openai/gemma-4-E2B-it}
@@ -22,7 +38,12 @@ services:
       - "8002:8002"
     env_file:
       - .env
+    depends_on:
+      grobid:
+        condition: service_healthy
     environment:
+      GROBID_URL: ${GROBID_URL:-http://grobid:8070}
+      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-grobid}
       MCP_HOST: 0.0.0.0
       MCP_PORT: 8002
       LLAMA_CPP_API_BASE: ${LLAMA_CPP_API_BASE:-http://llama-cpp:8080/v1}

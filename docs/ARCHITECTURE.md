@@ -21,7 +21,8 @@ Client
 
 ### Ingestion (no LLM)
 
-- `pdf_parser.py` — PyMuPDF blocks + pymupdf4llm markdown
+- `grobid_parser.py` / `grobid_client.py` — GROBID TEI full text (default)
+- `pdf_parser.py` — dispatches to GROBID; PyMuPDF fallback + pymupdf4llm markdown
 - `section_mapper.py` — heading heuristics → canonical sections
 - `reference_extractor.py` — bibliography + in-text cites; `references_cited_in_sections()` for section b
 - `asset_extractor.py` — figures (caption-guided page render PNG), pseudocode

@@ -12,6 +12,7 @@ Context for Cursor Cloud Agents, Codex, Copilot, and other coding assistants.
 |---------|------|---------|
 | `paperread` | 8000 | REST API, Web UI (`/`), static assets |
 | `paperread-mcp` | 8002 | MCP Streamable HTTP at `/mcp` |
+| `grobid` | 8070 | PDF → TEI full text (default parser) |
 | `llama-cpp` | 8080 | Local LLM — Gemma 4 E2B via llama.cpp (profile `local-llm`) |
 
 Shared volumes: `./uploads`, `./data` (SQLite jobs + report artifacts).
