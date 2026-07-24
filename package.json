@@ -1,0 +1,8 @@
+{
+  "name": "paperread",
+  "private": true,
+  "description": "Dev tooling for PaperRead (CodeGraph MCP)",
+  "devDependencies": {
+    "@colbymchenry/codegraph": "^1.5.0"
+  }
+}

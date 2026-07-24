@@ -83,12 +83,25 @@ tests/           pytest (ingestion, router, report)
 
 ```bash
 cp .env.example .env
+docker compose -f deploy/grobid/docker-compose.yml up -d   # optional GROBID (8070)
 docker compose --profile local-llm up --build   # llama.cpp + Gemma 4 E2B
 # Web UI: http://localhost:8000/
 # MCP:    http://localhost:8002/mcp
 
 docker compose exec paperread python scripts/smoke_test.py
 ```
+
+### CodeGraph (Cursor / agents)
+
+Structural code index via [CodeGraph](https://github.com/colbymchenry/codegraph) MCP (`.cursor/mcp.json`).
+
+```bash
+npm install                    # local codegraph CLI in node_modules/.bin
+./scripts/setup-codegraph.sh   # or: npx codegraph init
+codegraph status
+```
+
+Index lives in `.codegraph/` (gitignored). Re-run `codegraph init` after large refactors.
 
 ## API quick reference
 

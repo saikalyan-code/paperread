@@ -1,0 +1,17 @@
+{
+  "mcpServers": {
+    "paperread": {
+      "url": "http://localhost:8002/mcp"
+    },
+    "codegraph": {
+      "type": "stdio",
+      "command": "codegraph",
+      "args": [
+        "serve",
+        "--mcp",
+        "--path",
+        "${workspaceFolder}"
+      ]
+    }
+  }
+}
