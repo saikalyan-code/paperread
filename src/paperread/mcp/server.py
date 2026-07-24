@@ -8,6 +8,8 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from paperread.config import settings
+from paperread.ingestion.grobid_client import grobid_is_alive, process_fulltext_document
+from paperread.ingestion.pipeline import ingest_pdf
 from paperread.service import run_paper_analysis
 from paperread.storage import db
 from paperread.storage.files import file_storage, new_paper_id
@@ -117,6 +119,104 @@ async def extract_assets(paper_id: str) -> str:
     if not doc:
         return "Document not found. Run analysis first."
     return json.dumps([a.model_dump() for a in doc.assets], indent=2)
+
+
+@mcp.tool()
+async def grobid_status() -> dict:
+    """Check the external GROBID deployment (GROBID_URL)."""
+    return await asyncio.to_thread(grobid_is_alive)
+
+
+@mcp.tool()
+async def ingest_paper(paper_id: str) -> dict:
+    """Re-run PDF ingestion (GROBID parser) for an uploaded paper; no LLM report."""
+    doc = file_storage.load_document(paper_id)
+    if doc:
+        pdf_path = file_storage.pdf_path(paper_id, doc.filename)
+        filename = doc.filename
+    else:
+        pdf_files = list(file_storage.paper_dir(paper_id).glob("*.pdf"))
+        if not pdf_files:
+            return {"error": f"No PDF found for paper_id {paper_id}"}
+        pdf_path = pdf_files[0]
+        filename = pdf_path.name
+
+    if not pdf_path.exists():
+        return {"error": f"PDF missing at {pdf_path}"}
+
+    try:
+        document = await asyncio.to_thread(ingest_pdf, pdf_path, paper_id, filename)
+    except Exception as exc:
+        return {"error": str(exc), "paper_id": paper_id}
+
+    return {
+        "paper_id": paper_id,
+        "title": document.title,
+        "page_count": document.page_count,
+        "section_count": len(document.sections),
+        "reference_count": len(document.references),
+        "parser": document.metadata.get("parser", settings.pdf_parser_backend),
+    }
+
+
+@mcp.tool()
+async def ingest_paper_file(file_path: str) -> dict:
+    """Save a local PDF, ingest via GROBID, and return paper_id (no LLM report)."""
+    path = Path(file_path)
+    if not path.exists() or path.suffix.lower() != ".pdf":
+        return {"error": "File not found or not a PDF"}
+
+    paper_id = new_paper_id()
+    content = path.read_bytes()
+    file_storage.save_pdf(paper_id, path.name, content)
+    pdf_path = file_storage.pdf_path(paper_id, path.name)
+
+    try:
+        document = await asyncio.to_thread(ingest_pdf, pdf_path, paper_id, path.name)
+    except Exception as exc:
+        return {"error": str(exc), "paper_id": paper_id}
+
+    return {
+        "paper_id": paper_id,
+        "filename": path.name,
+        "title": document.title,
+        "page_count": document.page_count,
+        "section_count": len(document.sections),
+        "reference_count": len(document.references),
+        "parser": document.metadata.get("parser", settings.pdf_parser_backend),
+    }
+
+
+@mcp.tool()
+async def grobid_tei_from_file(file_path: str) -> str:
+    """Return raw TEI XML from GROBID for a local PDF (parse only, no storage)."""
+    path = Path(file_path)
+    if not path.exists() or path.suffix.lower() != ".pdf":
+        return "Error: file not found or not a PDF"
+    try:
+        tei = await asyncio.to_thread(process_fulltext_document, path)
+    except Exception as exc:
+        return f"Error: {exc}"
+    return tei
+
+
+@mcp.tool()
+async def get_document_sections(paper_id: str) -> str:
+    """List ingested section titles and canonical labels for a paper."""
+    doc = file_storage.load_document(paper_id)
+    if not doc:
+        return "Document not found. Run ingest_paper or analysis first."
+    payload = [
+        {
+            "title": s.title,
+            "canonical": s.canonical,
+            "page_start": s.page_start,
+            "page_end": s.page_end,
+            "content_chars": len(s.content),
+        }
+        for s in doc.sections
+    ]
+    return json.dumps(payload, indent=2)
 
 
 @mcp.resource("paper://{paper_id}/document")

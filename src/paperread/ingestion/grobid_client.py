@@ -11,6 +11,24 @@ class GrobidError(Exception):
     """GROBID request or response failure."""
 
 
+def grobid_is_alive() -> dict:
+    """Call GROBID /api/isalive."""
+    base = settings.grobid_url.rstrip("/")
+    url = f"{base}/api/isalive"
+    timeout = httpx.Timeout(15.0, connect=10.0)
+    try:
+        with httpx.Client(timeout=timeout) as client:
+            response = client.get(url)
+    except httpx.HTTPError as exc:
+        return {"ok": False, "url": base, "error": str(exc)}
+    return {
+        "ok": response.status_code == 200,
+        "url": base,
+        "status_code": response.status_code,
+        "body": (response.text or "").strip()[:200],
+    }
+
+
 def process_fulltext_document(pdf_path: Path) -> str:
     base = settings.grobid_url.rstrip("/")
     url = f"{base}/api/processFulltextDocument"

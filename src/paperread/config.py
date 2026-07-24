@@ -33,7 +33,7 @@ class Settings(BaseSettings):
 
     # PDF text/structure: grobid (TEI) or pymupdf (local heuristic)
     pdf_parser_backend: str = "grobid"
-    grobid_url: str = "http://grobid:8070"
+    grobid_url: str = "http://host.docker.internal:8070"
     grobid_timeout: float = 300.0
     grobid_fallback_pymupdf: bool = True
 

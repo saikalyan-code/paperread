@@ -1,0 +1,15 @@
+# Standalone GROBID — deploy separately from PaperRead.
+# Start: docker compose -f deploy/grobid/docker-compose.yml up -d
+# Point PaperRead / MCP at it: GROBID_URL=http://host.docker.internal:8070
+
+services:
+  grobid:
+    image: grobid/grobid:0.8.1
+    ports:
+      - "${GROBID_PORT:-8070}:8070"
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8070/api/isalive"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 90s

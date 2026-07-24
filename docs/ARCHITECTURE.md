@@ -34,7 +34,9 @@ LangGraph fan-out: all section nodes run from `START`, fan-in to `compile`, then
 
 State: `PaperAnalysisState` in `agents/state.py`.
 
-### Storage
+### External services
+
+- **GROBID** — optional separate stack (`deploy/grobid/docker-compose.yml`); PaperRead calls it via `GROBID_URL`. MCP exposes parse/ingest tools alongside upload/analyze.
 
 - SQLite: `data/paperread.db` — job status/progress
 - Files: `uploads/{paper_id}/`, `data/artifacts/{paper_id}/`
