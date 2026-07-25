@@ -21,8 +21,8 @@ Client
 
 ### Ingestion (no LLM)
 
-- `grobid_parser.py` / `grobid_client.py` — GROBID TEI full text (default)
-- `pdf_parser.py` — dispatches to GROBID; PyMuPDF fallback + pymupdf4llm markdown
+- `docling_parser.py` — Docling PDF → blocks + markdown (default)
+- `pdf_parser.py` — dispatches to Docling; PyMuPDF fallback
 - `section_mapper.py` — heading heuristics → canonical sections
 - `reference_extractor.py` — bibliography + in-text cites; `references_cited_in_sections()` for section b
 - `asset_extractor.py` — figures (caption-guided page render PNG), pseudocode
@@ -36,7 +36,7 @@ State: `PaperAnalysisState` in `agents/state.py`.
 
 ### External services
 
-- **GROBID** — optional separate stack (`deploy/grobid/docker-compose.yml`); PaperRead calls it via `GROBID_URL`. MCP exposes parse/ingest tools alongside upload/analyze.
+- **Docling** — in-process PDF parser; optional `DOCLING_DO_OCR=true` for scanned pages.
 
 - SQLite: `data/paperread.db` — job status/progress
 - Files: `uploads/{paper_id}/`, `data/artifacts/{paper_id}/`

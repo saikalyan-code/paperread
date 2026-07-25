@@ -14,7 +14,7 @@ Context for Cursor Cloud Agents, Codex, Copilot, and other coding assistants.
 | `paperread-mcp` | 8002 | MCP Streamable HTTP at `/mcp` |
 | `llama-cpp` | 8080 | Local LLM — Gemma 4 E2B via llama.cpp (profile `local-llm`) |
 
-**GROBID** (optional, separate): `deploy/grobid/docker-compose.yml` on port **8070** — set `GROBID_URL` on `paperread` / `paperread-mcp`. MCP tools: `grobid_status`, `ingest_paper`, `ingest_paper_file`, `grobid_tei_from_file`, `get_document_sections`.
+**Docling** parses PDFs in-process (`PDF_PARSER_BACKEND=docling`). MCP: `docling_status`, `ingest_paper`, `ingest_paper_file`, `docling_markdown_from_file`, `get_document_sections`.
 
 Shared volumes: `./uploads`, `./data` (SQLite jobs + report artifacts).
 
@@ -83,7 +83,6 @@ tests/           pytest (ingestion, router, report)
 
 ```bash
 cp .env.example .env
-docker compose -f deploy/grobid/docker-compose.yml up -d   # optional GROBID (8070)
 docker compose --profile local-llm up --build   # llama.cpp + Gemma 4 E2B
 # Web UI: http://localhost:8000/
 # MCP:    http://localhost:8002/mcp

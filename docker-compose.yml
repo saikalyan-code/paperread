@@ -6,8 +6,8 @@ services:
     env_file:
       - .env
     environment:
-      GROBID_URL: ${GROBID_URL:-http://host.docker.internal:8070}
-      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-grobid}
+      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-docling}
+      DOCLING_DO_OCR: ${DOCLING_DO_OCR:-false}
       LLAMA_CPP_API_BASE: ${LLAMA_CPP_API_BASE:-http://llama-cpp:8080/v1}
       LLM_LIGHT_MODEL: ${LLM_LIGHT_MODEL:-openai/gemma-4-E2B-it}
       LLM_HEAVY_MODEL: ${LLM_HEAVY_MODEL:-openai/gemma-4-E2B-it}
@@ -25,8 +25,8 @@ services:
     env_file:
       - .env
     environment:
-      GROBID_URL: ${GROBID_URL:-http://host.docker.internal:8070}
-      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-grobid}
+      PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-docling}
+      DOCLING_DO_OCR: ${DOCLING_DO_OCR:-false}
       MCP_HOST: 0.0.0.0
       MCP_PORT: 8002
       LLAMA_CPP_API_BASE: ${LLAMA_CPP_API_BASE:-http://llama-cpp:8080/v1}

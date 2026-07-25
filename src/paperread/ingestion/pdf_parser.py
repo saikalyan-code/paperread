@@ -7,19 +7,19 @@ import fitz
 import pymupdf4llm
 
 from paperread.config import settings
-from paperread.ingestion.grobid_client import GrobidError
+from paperread.ingestion.docling_parser import DoclingError
 from paperread.models.schemas import PaperDocument, TextBlock
 
 
 def parse_pdf(pdf_path: Path, paper_id: str, filename: str) -> tuple[PaperDocument, list[TextBlock]]:
     backend = settings.pdf_parser_backend.lower()
-    if backend == "grobid":
-        from paperread.ingestion.grobid_parser import parse_pdf_grobid
+    if backend == "docling":
+        from paperread.ingestion.docling_parser import parse_pdf_docling
 
         try:
-            return parse_pdf_grobid(pdf_path, paper_id, filename)
-        except GrobidError:
-            if not settings.grobid_fallback_pymupdf:
+            return parse_pdf_docling(pdf_path, paper_id, filename)
+        except DoclingError:
+            if not settings.docling_fallback_pymupdf:
                 raise
     return _parse_pdf_pymupdf(pdf_path, paper_id, filename)
 

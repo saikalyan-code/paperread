@@ -8,7 +8,7 @@ from pathlib import Path
 from mcp.server.fastmcp import FastMCP
 
 from paperread.config import settings
-from paperread.ingestion.grobid_client import grobid_is_alive, process_fulltext_document
+from paperread.ingestion.docling_parser import convert_pdf_to_markdown, docling_runtime_info
 from paperread.ingestion.pipeline import ingest_pdf
 from paperread.service import run_paper_analysis
 from paperread.storage import db
@@ -122,14 +122,14 @@ async def extract_assets(paper_id: str) -> str:
 
 
 @mcp.tool()
-async def grobid_status() -> dict:
-    """Check the external GROBID deployment (GROBID_URL)."""
-    return await asyncio.to_thread(grobid_is_alive)
+async def docling_status() -> dict:
+    """Check Docling parser availability and configuration."""
+    return await asyncio.to_thread(docling_runtime_info)
 
 
 @mcp.tool()
 async def ingest_paper(paper_id: str) -> dict:
-    """Re-run PDF ingestion (GROBID parser) for an uploaded paper; no LLM report."""
+    """Re-run PDF ingestion (Docling parser) for an uploaded paper; no LLM report."""
     doc = file_storage.load_document(paper_id)
     if doc:
         pdf_path = file_storage.pdf_path(paper_id, doc.filename)
@@ -161,7 +161,7 @@ async def ingest_paper(paper_id: str) -> dict:
 
 @mcp.tool()
 async def ingest_paper_file(file_path: str) -> dict:
-    """Save a local PDF, ingest via GROBID, and return paper_id (no LLM report)."""
+    """Save a local PDF, ingest via Docling, and return paper_id (no LLM report)."""
     path = Path(file_path)
     if not path.exists() or path.suffix.lower() != ".pdf":
         return {"error": "File not found or not a PDF"}
@@ -188,16 +188,16 @@ async def ingest_paper_file(file_path: str) -> dict:
 
 
 @mcp.tool()
-async def grobid_tei_from_file(file_path: str) -> str:
-    """Return raw TEI XML from GROBID for a local PDF (parse only, no storage)."""
+async def docling_markdown_from_file(file_path: str) -> str:
+    """Return Docling Markdown export for a local PDF (parse only, no storage)."""
     path = Path(file_path)
     if not path.exists() or path.suffix.lower() != ".pdf":
         return "Error: file not found or not a PDF"
     try:
-        tei = await asyncio.to_thread(process_fulltext_document, path)
+        md = await asyncio.to_thread(convert_pdf_to_markdown, path)
     except Exception as exc:
         return f"Error: {exc}"
-    return tei
+    return md
 
 
 @mcp.tool()
