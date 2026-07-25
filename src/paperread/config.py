@@ -31,6 +31,12 @@ class Settings(BaseSettings):
     max_pdf_pages: int = 100
     job_concurrency: int = 1
 
+    # Ingestion: local (Docling in this process) or mcp (delegate to paperread-mcp)
+    ingestion_mode: str = "local"
+    mcp_service_url: str = "http://paperread-mcp:8002"
+    mcp_ingest_timeout: float = 600.0
+    paperread_api_url: str = "http://paperread:8000"
+
     # PDF text/structure: docling (default) or pymupdf (local heuristic)
     pdf_parser_backend: str = "docling"
     docling_do_ocr: bool = False

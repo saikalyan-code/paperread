@@ -34,9 +34,10 @@ LangGraph fan-out: all section nodes run from `START`, fan-in to `compile`, then
 
 State: `PaperAnalysisState` in `agents/state.py`.
 
-### External services
+### Ingestion split
 
-- **Docling** — in-process PDF parser; optional `DOCLING_DO_OCR=true` for scanned pages.
+- **`paperread-mcp`** — Docling parse (`POST /ingest`), MCP tools; writes `document.json` to shared storage.
+- **`paperread`** — delegates ingest to MCP; LangGraph report on `:8000` (`POST /papers/{id}/analyze` after ingest).
 
 - SQLite: `data/paperread.db` — job status/progress
 - Files: `uploads/{paper_id}/`, `data/artifacts/{paper_id}/`

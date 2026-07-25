@@ -7,19 +7,41 @@ from pathlib import Path
 
 from mcp.server.fastmcp import FastMCP
 
+from paperread.analysis.delegate import AnalysisDelegateError, start_report_on_api
 from paperread.config import settings
 from paperread.ingestion.docling_parser import convert_pdf_to_markdown, docling_runtime_info
 from paperread.ingestion.pipeline import ingest_pdf
-from paperread.service import run_paper_analysis
 from paperread.storage import db
 from paperread.storage.files import file_storage, new_paper_id
 
 mcp = FastMCP("paperread")
 
 
+async def _ingest_on_mcp(paper_id: str, filename: str) -> dict | None:
+    try:
+        document = await asyncio.to_thread(ingest_pdf, file_storage.pdf_path(paper_id, filename), paper_id, filename)
+    except Exception as exc:
+        return {"error": str(exc), "paper_id": paper_id}
+    return {
+        "paper_id": paper_id,
+        "title": document.title,
+        "parser": document.metadata.get("parser"),
+    }
+
+
+async def _start_analysis_on_paperread(
+    paper_id: str,
+    requested_sections: list[str] | None = None,
+) -> dict:
+    try:
+        return await start_report_on_api(paper_id, requested_sections)
+    except AnalysisDelegateError as exc:
+        return {"error": str(exc), "paper_id": paper_id}
+
+
 @mcp.tool()
 async def upload_paper(file_path: str) -> dict:
-    """Upload a PDF from a local file path and start analysis. Returns paper_id and job_id."""
+    """Upload a PDF, ingest on MCP (Docling), then run LLM report on paperread."""
     path = Path(file_path)
     if not path.exists() or path.suffix.lower() != ".pdf":
         return {"error": "File not found or not a PDF"}
@@ -27,12 +49,20 @@ async def upload_paper(file_path: str) -> dict:
     paper_id = new_paper_id()
     content = path.read_bytes()
     file_storage.save_pdf(paper_id, path.name, content)
-    job = await db.create_job(paper_id)
 
-    asyncio.create_task(
-        run_paper_analysis(job.job_id, paper_id, file_storage.pdf_path(paper_id, path.name), path.name)
-    )
-    return {"paper_id": paper_id, "job_id": job.job_id, "filename": path.name}
+    ingested = await _ingest_on_mcp(paper_id, path.name)
+    if ingested and ingested.get("error"):
+        return ingested
+
+    result = await _start_analysis_on_paperread(paper_id)
+    if result.get("error"):
+        return result
+    return {
+        "paper_id": paper_id,
+        "job_id": result.get("job_id"),
+        "filename": path.name,
+        **(ingested or {}),
+    }
 
 
 @mcp.tool()
@@ -44,12 +74,15 @@ async def upload_paper_base64(filename: str, content_base64: str) -> dict:
     paper_id = new_paper_id()
     content = base64.b64decode(content_base64)
     file_storage.save_pdf(paper_id, filename, content)
-    job = await db.create_job(paper_id)
 
-    asyncio.create_task(
-        run_paper_analysis(job.job_id, paper_id, file_storage.pdf_path(paper_id, filename), filename)
-    )
-    return {"paper_id": paper_id, "job_id": job.job_id}
+    ingested = await _ingest_on_mcp(paper_id, filename)
+    if ingested and ingested.get("error"):
+        return ingested
+
+    result = await _start_analysis_on_paperread(paper_id)
+    if result.get("error"):
+        return result
+    return {"paper_id": paper_id, "job_id": result.get("job_id"), **(ingested or {})}
 
 
 @mcp.tool()
@@ -67,9 +100,16 @@ async def analyze_paper(paper_id: str, sections: str = "") -> dict:
         filename = doc.filename
 
     requested = [s.strip() for s in sections.split(",") if s.strip()] if sections else None
-    job = await db.create_job(paper_id)
-    asyncio.create_task(run_paper_analysis(job.job_id, paper_id, pdf_path, filename, requested))
-    return {"job_id": job.job_id, "paper_id": paper_id, "sections": requested or "all"}
+
+    if not file_storage.load_document(paper_id):
+        ingested = await _ingest_on_mcp(paper_id, filename)
+        if ingested and ingested.get("error"):
+            return ingested
+
+    result = await _start_analysis_on_paperread(paper_id, requested)
+    if result.get("error"):
+        return result
+    return {"job_id": result.get("job_id"), "paper_id": paper_id, "sections": requested or "all"}
 
 
 @mcp.tool()
@@ -238,14 +278,22 @@ def main_stdio() -> None:
 
 
 def main_http() -> None:
-    """Run MCP as a standalone Streamable HTTP server (Docker service on port 8002)."""
+    """MCP Streamable HTTP + ingest API (Docling runs in this service)."""
     import asyncio
 
     import uvicorn
+    from fastapi import FastAPI
+
+    from paperread.mcp.ingest_http import router as ingest_router
 
     asyncio.run(_ensure_storage())
+
+    api = FastAPI(title="PaperRead MCP", version="0.1.0")
+    api.include_router(ingest_router)
+    api.mount("/", mcp.streamable_http_app())
+
     uvicorn.run(
-        mcp.streamable_http_app(),
+        api,
         host=settings.mcp_host,
         port=settings.mcp_port,
         log_level="info",

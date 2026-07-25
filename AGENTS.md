@@ -14,7 +14,7 @@ Context for Cursor Cloud Agents, Codex, Copilot, and other coding assistants.
 | `paperread-mcp` | 8002 | MCP Streamable HTTP at `/mcp` |
 | `llama-cpp` | 8080 | Local LLM — Gemma 4 E2B via llama.cpp (profile `local-llm`) |
 
-**Docling** parses PDFs in-process (`PDF_PARSER_BACKEND=docling`). MCP: `docling_status`, `ingest_paper`, `ingest_paper_file`, `docling_markdown_from_file`, `get_document_sections`.
+**Docling** runs on **`paperread-mcp` only** (`INGESTION_MODE=local`). **`paperread`** calls `POST /ingest` on MCP, then runs the LLM report (`INGESTION_MODE=mcp`). Shared `uploads/` + `data/` volumes.
 
 Shared volumes: `./uploads`, `./data` (SQLite jobs + report artifacts).
 

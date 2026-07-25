@@ -10,7 +10,7 @@ from fastapi.staticfiles import StaticFiles
 
 from paperread.config import settings
 from paperread.models.schemas import JobProgress, ReportResponse, UploadResponse
-from paperread.service import cancel_analysis_job, schedule_analysis
+from paperread.service import cancel_analysis_job, schedule_analysis, schedule_report_only
 from paperread.storage import db
 from paperread.storage.files import file_storage, new_paper_id
 
@@ -65,6 +65,23 @@ async def upload_paper(
 
     schedule_analysis(job.job_id, paper_id, pdf_path, file.filename, requested)
 
+    return UploadResponse(job_id=job.job_id, paper_id=paper_id)
+
+
+@app.post("/papers/{paper_id}/analyze", response_model=UploadResponse)
+async def analyze_paper(
+    paper_id: str,
+    sections: str | None = Query(None, description="Comma-separated section ids a-j"),
+):
+    """Run LLM report on an already-ingested paper (ingestion happens on MCP)."""
+    doc = file_storage.load_document(paper_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found; ingest via MCP first")
+
+    pdf_path = file_storage.pdf_path(paper_id, doc.filename)
+    requested = [s.strip() for s in sections.split(",")] if sections else None
+    job = await db.create_job(paper_id)
+    schedule_report_only(job.job_id, paper_id, pdf_path, doc.filename, requested)
     return UploadResponse(job_id=job.job_id, paper_id=paper_id)
 
 

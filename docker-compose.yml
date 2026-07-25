@@ -6,6 +6,8 @@ services:
     env_file:
       - .env
     environment:
+      INGESTION_MODE: ${INGESTION_MODE:-mcp}
+      MCP_SERVICE_URL: ${MCP_SERVICE_URL:-http://paperread-mcp:8002}
       PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-docling}
       DOCLING_DO_OCR: ${DOCLING_DO_OCR:-false}
       LLAMA_CPP_API_BASE: ${LLAMA_CPP_API_BASE:-http://llama-cpp:8080/v1}
@@ -25,6 +27,8 @@ services:
     env_file:
       - .env
     environment:
+      INGESTION_MODE: ${INGESTION_MODE:-local}
+      PAPERREAD_API_URL: ${PAPERREAD_API_URL:-http://paperread:8000}
       PDF_PARSER_BACKEND: ${PDF_PARSER_BACKEND:-docling}
       DOCLING_DO_OCR: ${DOCLING_DO_OCR:-false}
       MCP_HOST: 0.0.0.0
