@@ -16,6 +16,7 @@ HEAVY_TASKS = {
     "limitations_critique",
     "new_metrics",
     "results_section_extract",
+    "reading_note",
 }
 
 

@@ -56,41 +56,6 @@ def _overview_figure_limit() -> int:
     return min(n, 2)
 
 
-def _select_overview_figure_nums(
-    candidates: dict[int, tuple[int, str, list[float], int, int]],
-    back_matter: list[bool],
-    sections: list[Section],
-) -> list[int]:
-    """Pick up to two early overview figures (1 only, or 1+2 when both are in front matter)."""
-    front_last = _front_matter_last_page(sections)
-
-    eligible = {
-        fig_num: entry
-        for fig_num, entry in candidates.items()
-        if fig_num <= 2
-        and not back_matter[entry[4]]
-        and _is_extractable_figure_caption(entry[1])
-        and entry[0] <= front_last
-    }
-    if not eligible:
-        return []
-
-    cap = _overview_figure_limit()
-    if cap == 0:
-        return []
-
-    selected: list[int] = []
-    if 1 in eligible:
-        selected.append(1)
-        if cap >= 2 and 2 in eligible:
-            p1, p2 = eligible[1][0], eligible[2][0]
-            if p2 <= p1 + _OVERVIEW_FIG2_PAGE_SPAN:
-                selected.append(2)
-        return selected
-
-    return sorted(eligible)[:cap]
-
-
 def _caption_quality(text: str) -> int:
     stripped = text.strip()
     if re.match(r"^(Figure|Fig\.?)\s+\d+\s*[:|–—-]", stripped, re.I):
@@ -143,6 +108,9 @@ def extract_assets(
     back_matter = back_matter_mask(blocks, title=title)
     assets: list[Asset] = []
     assets.extend(_extract_figures_from_captions(pdf_path, assets_dir, blocks, back_matter, sections))
+    for asset in assets:
+        if asset.asset_type == "figure":
+            asset.metadata["overview"] = True
     assets.extend(_extract_pseudocode(blocks, assets_dir, back_matter))
     _assign_section_hints(assets, sections)
     return assets
@@ -568,6 +536,8 @@ def _extract_figures_from_captions(
     back_matter: list[bool],
     sections: list[Section],
 ) -> list[Asset]:
+    from paperread.ingestion.overview_figures import select_overview_figure_numbers
+
     candidates: dict[int, tuple[int, str, list[float], int, int]] = {}
 
     for idx, block in enumerate(blocks):
@@ -584,7 +554,7 @@ def _extract_figures_from_captions(
             candidates[fig_num] = (block.page, caption, caption_bbox, quality, idx)
 
     captions_by_page: dict[int, list[tuple[int, str, list[float]]]] = {}
-    overview_nums = _select_overview_figure_nums(candidates, back_matter, sections)
+    overview_nums = select_overview_figure_numbers(candidates, back_matter, sections)
     if not overview_nums:
         return []
 

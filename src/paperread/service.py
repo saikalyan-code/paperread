@@ -12,6 +12,11 @@ from paperread.config import settings
 from paperread.errors import JobCancelledError
 from paperread.ingestion.delegate import ingest_via_mcp_service
 from paperread.ingestion.pipeline import ingest_pdf
+from paperread.ingestion.overview_figures import ingest_report_markdown
+from paperread.ingestion.section_summaries import (
+    count_sections_to_summarize,
+    summarize_document_sections,
+)
 from paperread.models.schemas import JobStatus, ReportSectionId
 from paperread.storage import db
 from paperread.storage.files import file_storage
@@ -19,16 +24,34 @@ from paperread.storage.files import file_storage
 ALL_SECTIONS = [sid.value for sid in ReportSectionId if sid != ReportSectionId.ASSETS]
 
 PROGRESS_STEPS = ["ingestion"]
-_pipeline = settings.report_pipeline.lower().strip()
-if _pipeline == "staging":
-    PROGRESS_STEPS.append("staging")
-elif _pipeline == "section":
-    PROGRESS_STEPS.append("section_index")
-PROGRESS_STEPS.extend(ALL_SECTIONS)
-PROGRESS_STEPS.append("compile")
+if settings.summarize_pdf_sections:
+    PROGRESS_STEPS.append("section_summaries")
+if settings.run_report_after_ingest:
+    _pipeline = settings.report_pipeline.lower().strip()
+    if _pipeline == "staging":
+        PROGRESS_STEPS.append("staging")
+    elif _pipeline == "section":
+        PROGRESS_STEPS.append("section_index")
+    PROGRESS_STEPS.extend(ALL_SECTIONS)
+    PROGRESS_STEPS.append("compile")
 
 logger = logging.getLogger(__name__)
 _active_jobs: dict[str, asyncio.Task] = {}
+
+
+async def _persist_section_summary_step(
+    job_id: str,
+    paper_id: str,
+    document,
+    done: int,
+    total: int,
+    progress: dict[str, str],
+) -> None:
+    file_storage.save_document(document)
+    file_storage.save_report(paper_id, ingest_report_markdown(document), [])
+    progress["summary_done"] = str(done)
+    progress["summary_total"] = str(total)
+    await db.update_job(job_id, progress=dict(progress))
 
 
 async def _run_ingestion(paper_id: str, pdf_path: Path, filename: str):
@@ -68,6 +91,41 @@ async def run_paper_analysis(
 
             progress["ingestion"] = "completed"
             await db.update_job(job_id, progress=progress)
+            file_storage.save_report(paper_id, ingest_report_markdown(document), [])
+
+        if settings.summarize_pdf_sections:
+            progress["section_summaries"] = "running"
+            summary_total = count_sections_to_summarize(document)
+            progress["summary_total"] = str(summary_total)
+            progress["summary_done"] = "0"
+            await db.update_job(job_id, progress=progress)
+
+            loop = asyncio.get_running_loop()
+
+            def _after_each_section(doc, done: int, total: int) -> None:
+                fut = asyncio.run_coroutine_threadsafe(
+                    _persist_section_summary_step(
+                        job_id, paper_id, doc, done, total, progress
+                    ),
+                    loop,
+                )
+                fut.result(timeout=600)
+
+            document = await asyncio.to_thread(
+                summarize_document_sections, document, _after_each_section
+            )
+            if await db.is_job_cancelled(job_id):
+                raise JobCancelledError(job_id)
+            file_storage.save_document(document)
+            file_storage.save_report(paper_id, ingest_report_markdown(document), [])
+            progress["section_summaries"] = "completed"
+            if summary_total:
+                progress["summary_done"] = str(summary_total)
+            await db.update_job(job_id, progress=progress)
+
+        if not settings.run_report_after_ingest:
+            await db.update_job(job_id, status=JobStatus.COMPLETED)
+            return
 
         progress["compile"] = "pending"
         await db.update_job(job_id, progress=progress)

@@ -18,6 +18,15 @@ Agentic PDF research paper analysis system. Upload a PDF, get a structured repor
 
 **Requirements:** Docker, Docker Compose (~4GB RAM for E2B Q4).
 
+**First time (or after changing `pyproject.toml` deps)** — pre-build dependency images (Docling/PyTorch on MCP is slow; this runs once):
+
+```bash
+docker compose --profile build-base build
+# Windows: .\scripts\build-docker-bases.ps1
+```
+
+Day-to-day app rebuilds only copy `src/` and `pip install --no-deps .` (~seconds):
+
 ```bash
 cp .env.example .env
 docker compose --profile local-llm up --build
@@ -146,6 +155,7 @@ Heavy tasks (b, c, d, h, j) use `LLM_HEAVY_MODEL`. Light tasks use `LLM_LIGHT_MO
 ## Smoke Test (Docker)
 
 ```bash
+# Bases must exist first (see Quick Start)
 docker compose up --build -d
 docker compose exec paperread python scripts/smoke_test.py
 ```

@@ -46,10 +46,17 @@ class Settings(BaseSettings):
     figure_bbox_backend: str = "heuristic"
     # Overview figures only (1–2 when present in front matter; cap via MAX_OVERVIEW_FIGURES)
     max_overview_figures: int = 2
+    # LLM classifies overview vs results from figure captions (local llama.cpp by default)
+    overview_figure_use_llm: bool = True
 
     # Results agent (section g): cap LLM calls for local inference
     max_result_agent_units: int = 8
     max_result_agent_loops: int = 1
+
+    # When false, upload jobs stop after Docling ingestion (no local LLM report).
+    run_report_after_ingest: bool = False
+    summarize_pdf_sections: bool = True
+    reading_note_web_search: bool = True
 
     report_pipeline: str = "section"
     staging_batch_max_tokens: int = 3500

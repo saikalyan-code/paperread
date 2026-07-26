@@ -7,7 +7,7 @@ import fitz
 import pymupdf4llm
 
 from paperread.config import settings
-from paperread.ingestion.docling_parser import DoclingError
+from paperread.ingestion.docling_errors import DoclingError
 from paperread.models.schemas import PaperDocument, TextBlock
 
 

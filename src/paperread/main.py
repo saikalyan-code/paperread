@@ -9,7 +9,15 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from paperread.config import settings
-from paperread.models.schemas import JobProgress, ReportResponse, UploadResponse
+from paperread.ingestion.overview_figures import overview_figure_assets
+from paperread.models.schemas import (
+    DocumentSectionsResponse,
+    JobProgress,
+    OverviewFigureSummary,
+    PdfSectionSummary,
+    ReportResponse,
+    UploadResponse,
+)
 from paperread.service import cancel_analysis_job, schedule_analysis, schedule_report_only
 from paperread.storage import db
 from paperread.storage.files import file_storage, new_paper_id
@@ -125,6 +133,37 @@ async def get_asset(paper_id: str, asset_name: str):
         raise HTTPException(status_code=404, detail="Asset not found")
     media = "image/png" if asset_name.endswith(".png") else "text/csv" if asset_name.endswith(".csv") else "text/plain"
     return FileResponse(path, media_type=media)
+
+
+@app.get("/papers/{paper_id}/sections", response_model=DocumentSectionsResponse)
+async def get_pdf_sections(paper_id: str):
+    doc = file_storage.load_document(paper_id)
+    if not doc:
+        raise HTTPException(status_code=404, detail="Document not found")
+    sections = [
+        PdfSectionSummary(
+            title=s.title,
+            canonical=s.canonical,
+            level=s.level,
+            page_start=s.page_start,
+            page_end=s.page_end,
+            content_chars=len(s.content),
+            summary=s.summary,
+        )
+        for s in doc.sections
+    ]
+    overview = [
+        OverviewFigureSummary(filename=a.filename, caption=a.caption, page=a.page)
+        for a in overview_figure_assets(doc)
+    ]
+    return DocumentSectionsResponse(
+        paper_id=paper_id,
+        title=doc.title,
+        section_count=len(sections),
+        sections=sections,
+        overview_figures=overview,
+        reading_note=doc.reading_note,
+    )
 
 
 @app.get("/papers/{paper_id}/document")

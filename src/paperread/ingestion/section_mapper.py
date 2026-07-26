@@ -7,7 +7,7 @@ from paperread.models.schemas import Section, TextBlock
 CANONICAL_ALIASES: dict[str, list[str]] = {
     "abstract": ["abstract", "summary"],
     "introduction": ["introduction", "intro", "background and motivation"],
-    "related_work": ["related work", "literature review", "prior work", "background"],
+    "related_work": ["related work", "related works", "literature review", "prior work", "background"],
     "methods": ["methods", "methodology", "approach", "proposed method", "model", "proposed approach"],
     "experiments": ["experiments", "experimental setup", "experimental evaluation", "evaluation setup"],
     "results": ["results", "experimental results", "findings"],
@@ -15,11 +15,22 @@ CANONICAL_ALIASES: dict[str, list[str]] = {
     "conclusion": ["conclusion", "conclusions", "concluding remarks"],
     "limitations": ["limitations", "limitation", "future work", "future directions"],
     "references": ["references", "bibliography"],
-    "datasets": ["datasets", "data", "dataset"],
+    "datasets": ["datasets", "dataset"],
     "appendix": ["appendix", "supplementary"],
 }
 
 BACK_MATTER_CANONICAL = frozenset({"references", "appendix", "supplementary"})
+
+_ARXIV_RE = re.compile(r"arxiv:\s*\d", re.I)
+_URL_RE = re.compile(r"^(https?://|www\.)", re.I)
+_NUMBERED_HEADING_RE = re.compile(r"^\d+(\.\d+)+\s+\S")
+_APPENDIX_HEADING_RE = re.compile(r"^[A-Z]\.?\d+(\.\d+)*\s+\S")
+_METRIC_ONLY_RE = re.compile(r"^[NH]@\d+$", re.I)
+_PIPE_ONLY_RE = re.compile(r"^\|[^|]+\|$")
+
+
+def uses_docling_blocks(blocks: list[TextBlock]) -> bool:
+    return any(b.docling_label for b in blocks)
 
 
 def _canonicalize(title: str) -> str | None:
@@ -40,6 +51,84 @@ def _is_title_line(text: str, title: str | None) -> bool:
     return line in full or full.startswith(line) or line.startswith(full.split()[0])
 
 
+def _is_docling_section_header(block: TextBlock) -> bool:
+    label = (block.docling_label or "").lower()
+    return "section_header" in label
+
+
+_SUBSECTION_NUMBER_RE = re.compile(r"^\d+\.\d+")
+_TOP_LEVEL_CHAPTER_RE = re.compile(r"^\d+\s+[A-Za-z]")
+_JUNK_HEADER_RE = re.compile(
+    r"^(rule\s+\d|stage-|prompt|context:|meta-prompt|system prompt|instructions:|output format:|domain context|user prompt)",
+    re.I,
+)
+
+
+def is_main_section_title(text: str, *, paper_title: str | None = None) -> bool:
+    """Top-level paper sections only (no 2.1 / appendix / prompt blocks)."""
+    text = text.strip()
+    if not text:
+        return False
+    if _SUBSECTION_NUMBER_RE.match(text) or _APPENDIX_HEADING_RE.match(text):
+        return False
+    if re.match(r"^[A-Z]\s+[A-Za-z]", text) and _canonicalize(text) is None:
+        return False
+    if _JUNK_HEADER_RE.match(text):
+        return False
+    if text.endswith(":") and _canonicalize(text) is None:
+        return False
+    if not is_plausible_section_title(text, paper_title=paper_title):
+        return False
+    if _canonicalize(text):
+        return True
+    return bool(_TOP_LEVEL_CHAPTER_RE.match(text))
+
+
+def _truncate_after_references(sections: list[Section]) -> list[Section]:
+    out: list[Section] = []
+    for section in sections:
+        out.append(section)
+        if section.canonical == "references":
+            break
+    return out
+
+
+def is_plausible_section_title(text: str, *, paper_title: str | None = None) -> bool:
+    """Reject common Docling false headers; accept real outline titles."""
+    text = text.strip()
+    if not text or len(text) > 100:
+        return False
+    if paper_title and _is_title_line(text, paper_title):
+        return False
+    lower = text.lower()
+    if _ARXIV_RE.search(lower) or _URL_RE.match(lower):
+        return False
+    if _PIPE_ONLY_RE.match(text) or _METRIC_ONLY_RE.match(text):
+        return False
+    if text in {"IEEE", "P5"}:
+        return False
+    if _canonicalize(text):
+        return True
+    if _NUMBERED_HEADING_RE.match(text) or _APPENDIX_HEADING_RE.match(text):
+        return True
+    if re.match(r"^\d+\s+[A-Z]", text):
+        return True
+    if text.isupper() and 2 <= len(text.split()) <= 12:
+        return True
+    if text[0].islower():
+        return False
+    if text.endswith(",") and len(text.split()) > 4:
+        return False
+    if len(text.split()) > 14:
+        return False
+    digit_ratio = sum(ch.isdigit() for ch in text) / len(text)
+    if digit_ratio > 0.35:
+        return False
+    if len(text) <= 72 and text[0].isupper():
+        return True
+    return False
+
+
 def _is_heading(block: TextBlock, median_size: float, *, title: str | None = None) -> bool:
     text = block.text.strip()
     if not text or len(text) > 120:
@@ -55,12 +144,37 @@ def _is_heading(block: TextBlock, median_size: float, *, title: str | None = Non
     return _canonicalize(text) is not None
 
 
+def _is_section_boundary(
+    block: TextBlock,
+    median_size: float,
+    *,
+    title: str | None = None,
+    docling_mode: bool = False,
+) -> bool:
+    text = block.text.strip()
+    if not text:
+        return False
+    if docling_mode:
+        if not _is_docling_section_header(block):
+            return False
+        return is_main_section_title(text, paper_title=title)
+    return _is_heading(block, median_size, title=title)
+
+
+def _docling_subsection_as_body(block: TextBlock, *, paper_title: str | None) -> bool:
+    return _is_docling_section_header(block) and not is_main_section_title(
+        block.text.strip(), paper_title=paper_title
+    )
+
+
 def map_sections(blocks: list[TextBlock], *, title: str | None = None) -> list[Section]:
     if not blocks:
         return []
 
     sizes = [b.font_size for b in blocks if b.font_size > 0]
     median_size = sorted(sizes)[len(sizes) // 2] if sizes else 12.0
+    docling_mode = uses_docling_blocks(blocks)
+    paper_title = title
 
     sections: list[Section] = []
     current: Section | None = None
@@ -76,13 +190,26 @@ def map_sections(blocks: list[TextBlock], *, title: str | None = None) -> list[S
         buffer = []
 
     for block in blocks:
-        if _is_heading(block, median_size, title=title):
+        if docling_mode and current and current.canonical == "references":
+            if _is_docling_section_header(block):
+                flush()
+                break
+
+        if docling_mode and _docling_subsection_as_body(block, paper_title=paper_title):
+            if current is None:
+                current = Section(title="Preamble", canonical="preamble", page_start=block.page)
+            buffer.append(block.text)
+            current.page_end = block.page
+            continue
+
+        if _is_section_boundary(block, median_size, title=paper_title, docling_mode=docling_mode):
             flush()
-            title = block.text.strip()
+            section_title = block.text.strip()
+            level = block.heading_level if block.heading_level is not None else 1
             current = Section(
-                title=title,
-                canonical=_canonicalize(title),
-                level=1 if block.font_size >= median_size * 1.3 else 2,
+                title=section_title,
+                canonical=_canonicalize(section_title),
+                level=level,
                 page_start=block.page,
                 page_end=block.page,
             )
@@ -104,6 +231,8 @@ def map_sections(blocks: list[TextBlock], *, title: str | None = None) -> list[S
                 page_end=blocks[-1].page,
             )
         )
+    if docling_mode:
+        sections = _truncate_after_references(sections)
     return sections
 
 
@@ -118,12 +247,23 @@ def block_canonicals(
 
     sizes = [b.font_size for b in blocks if b.font_size > 0]
     median_size = sorted(sizes)[len(sizes) // 2] if sizes else 12.0
+    docling_mode = uses_docling_blocks(blocks)
     current_canonical: str | None = None
     heading_title = title
     out: list[str | None] = []
 
     for block in blocks:
-        if _is_heading(block, median_size, title=heading_title):
+        if docling_mode and current_canonical == "references" and _is_docling_section_header(block):
+            out.extend(["references"] * (len(blocks) - len(out)))
+            break
+
+        if docling_mode and _docling_subsection_as_body(block, paper_title=heading_title):
+            if current_canonical is None:
+                current_canonical = "preamble"
+            out.append(current_canonical)
+            continue
+
+        if _is_section_boundary(block, median_size, title=heading_title, docling_mode=docling_mode):
             heading_title = block.text.strip()
             current_canonical = _canonicalize(heading_title)
             out.append(current_canonical)
@@ -131,6 +271,8 @@ def block_canonicals(
             if current_canonical is None:
                 current_canonical = "preamble"
             out.append(current_canonical)
+    if len(out) < len(blocks):
+        out.extend(["references"] * (len(blocks) - len(out)))
     return out
 
 

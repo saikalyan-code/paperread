@@ -1,6 +1,25 @@
 services:
+  # One-time (or when pyproject.toml deps change): docker compose --profile build-base build
+  paperread-base:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: paperread-base
+    image: paperread-base:local
+    profiles: ["build-base"]
+
+  paperread-mcp-base:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: paperread-mcp-base
+    image: paperread-mcp-base:local
+    profiles: ["build-base"]
+
   paperread:
-    build: .
+    build:
+      context: .
+      target: paperread
     ports:
       - "8000:8000"
     env_file:
@@ -17,11 +36,14 @@ services:
     volumes:
       - ./uploads:/app/uploads
       - ./data:/app/data
+      - ./src:/app/src:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
 
   paperread-mcp:
-    build: .
+    build:
+      context: .
+      target: paperread-mcp
     ports:
       - "8002:8002"
     env_file:
@@ -40,6 +62,8 @@ services:
     volumes:
       - ./uploads:/app/uploads
       - ./data:/app/data
+      - ./scripts:/app/scripts:ro
+      - ./src:/app/src:ro
     command: ["paperread-mcp-http"]
     extra_hosts:
       - "host.docker.internal:host-gateway"

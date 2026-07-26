@@ -5,23 +5,31 @@ from functools import lru_cache
 from pathlib import Path
 
 import fitz
-from docling.datamodel.base_models import InputFormat
-from docling.datamodel.pipeline_options import PdfPipelineOptions
-from docling.document_converter import DocumentConverter, PdfFormatOption
 
 from paperread.config import settings
+from paperread.ingestion.docling_errors import DoclingError
 from paperread.models.schemas import PaperDocument, TextBlock
 
 _HEADING_FONT = 16.0
 _BODY_FONT = 11.0
 
 
-class DoclingError(Exception):
-    """Docling conversion failure."""
+def _require_docling() -> None:
+    try:
+        import docling  # noqa: F401
+    except ImportError as exc:
+        raise DoclingError(
+            "docling is not installed (pip install 'paperread[docling]' or use paperread-mcp for ingest)"
+        ) from exc
 
 
 @lru_cache(maxsize=1)
-def _document_converter() -> DocumentConverter:
+def _document_converter():
+    _require_docling()
+    from docling.datamodel.base_models import InputFormat
+    from docling.datamodel.pipeline_options import PdfPipelineOptions
+    from docling.document_converter import DocumentConverter, PdfFormatOption
+
     pipeline_options = PdfPipelineOptions()
     pipeline_options.do_ocr = settings.docling_do_ocr
     pipeline_options.do_table_structure = True
@@ -78,6 +86,8 @@ def parse_pdf_docling(pdf_path: Path, paper_id: str, filename: str) -> tuple[Pap
 def _convert(pdf_path: Path):
     try:
         result = _document_converter().convert(str(pdf_path))
+    except DoclingError:
+        raise
     except Exception as exc:
         raise DoclingError(f"Docling convert failed: {exc}") from exc
     if result.document is None:
@@ -104,7 +114,16 @@ def _texts_to_blocks(dl_doc) -> list[TextBlock]:
         is_heading = "section_header" in label or "title" in label or level is not None
         font_size = _HEADING_FONT if is_heading else _BODY_FONT
 
-        blocks.append(TextBlock(text=text, page=page, font_size=font_size, bbox=bbox))
+        blocks.append(
+            TextBlock(
+                text=text,
+                page=page,
+                font_size=font_size,
+                bbox=bbox,
+                docling_label=label or None,
+                heading_level=int(level) if level is not None else None,
+            )
+        )
     return blocks
 
 

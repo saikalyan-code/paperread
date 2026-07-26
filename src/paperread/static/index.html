@@ -4,47 +4,31 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="dark" />
-  <title>PaperRead — Structured PDF Analysis</title>
+  <title>PaperRead</title>
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/sans.min.css" />
   <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/geist@1.3.1/dist/mono.min.css" />
   <link rel="stylesheet" href="/static/style.css" />
   <script src="https://cdn.jsdelivr.net/npm/marked/marked.min.js"></script>
 </head>
 <body>
-  <div class="landing">
+  <div class="landing landing-compact">
     <div class="landing-glow" aria-hidden="true"></div>
 
     <header class="site-nav">
       <div class="container nav-inner">
         <a class="logo" href="/">PaperRead</a>
-        <nav class="nav-links">
-          <a href="#features-section">Features</a>
-          <a href="#faq-section">FAQ</a>
-        </nav>
-        <a class="btn btn-primary btn-sm" href="#workspace">Analyze a paper</a>
       </div>
     </header>
 
-    <main class="hero-block">
+    <main class="hero-block hero-block-compact">
       <div class="container hero-inner">
-        <p class="hero-badge">Research ingestion · LangGraph · LiteLLM</p>
-        <h1 class="hero-title">
-          Structured reports from<br />
-          <span class="text-gradient">any research PDF</span>
-        </h1>
-        <div class="hero-actions">
-          <a class="btn btn-primary" href="#workspace">Start analyzing</a>
-          <a class="btn btn-ghost" href="#features-section">See how it works</a>
-        </div>
+        <h1 class="hero-title hero-title-compact">Section summaries from your PDF</h1>
       </div>
 
       <div class="preview-anchor container" id="workspace">
         <div class="dashboard-preview">
-          <div class="preview-chrome">
-            <span class="dot"></span><span class="dot"></span><span class="dot"></span>
-            <span class="preview-title">paperread — analysis</span>
-          </div>
           <div class="preview-body">
+            <div class="workspace-row">
             <section class="panel upload-panel">
               <div class="panel-head">
                 <h2>Upload PDF</h2>
@@ -56,11 +40,11 @@
                   <span class="dropzone-file" id="file-label">No file selected</span>
                 </label>
                 <input type="file" id="pdf-file" accept=".pdf,application/pdf" required class="sr-only" />
-                <button type="submit" id="submit-btn" class="btn btn-primary btn-block">Analyze paper</button>
+                <button type="submit" id="submit-btn" class="btn btn-primary btn-block">Upload</button>
               </form>
             </section>
 
-            <section class="panel hidden" id="status-card">
+            <section class="panel" id="status-card">
               <div class="panel-head">
                 <h2>Status</h2>
               </div>
@@ -78,11 +62,12 @@
               </div>
               <p id="error-msg" class="error hidden"></p>
             </section>
+            </div>
 
             <section class="panel panel-report hidden" id="report-card">
               <div class="panel-head panel-head-row">
-                <h2>Report</h2>
-                <button type="button" id="download-md" class="btn btn-secondary btn-sm">Download .md</button>
+                <h2 id="report-panel-title">Section summaries</h2>
+                <button type="button" id="download-md" class="btn btn-secondary btn-sm hidden">Download .md</button>
               </div>
               <article id="report-content" class="report-body"></article>
             </section>
@@ -90,65 +75,6 @@
         </div>
       </div>
     </main>
-
-    <section class="section container social-proof" aria-label="Highlights">
-      <p class="social-label">Pipeline</p>
-      <ul class="stat-row">
-        <li><strong>10</strong> report sections</li>
-        <li><strong>PyMuPDF</strong> ingestion</li>
-        <li><strong>Live</strong> section progress</li>
-        <li><strong>MCP</strong> on :8002</li>
-      </ul>
-    </section>
-
-    <section class="section container" id="features-section">
-      <h2 class="section-title">Built for deep reading</h2>
-      <div class="bento">
-        <article class="bento-card bento-wide">
-          <h3>Sections a–j</h3>
-          <p>Intro, prior work, gap, method, datasets, experiments, results, metrics, conclusion, limitations — each from dedicated agent prompts.</p>
-        </article>
-        <article class="bento-card">
-          <h3>Inline assets</h3>
-          <p>Figures, tables, and pseudocode attach in the section where they matter.</p>
-        </article>
-        <article class="bento-card">
-          <h3>Local or cloud LLM</h3>
-          <p>Default llama.cpp + Gemma; optional OpenRouter for heavy tasks.</p>
-        </article>
-        <article class="bento-card">
-          <h3>Docker-first</h3>
-          <p>API and Web UI on :8000 — no local Python required.</p>
-        </article>
-      </div>
-    </section>
-
-    <section class="section container" id="faq-section">
-      <h2 class="section-title">FAQ</h2>
-      <dl class="faq">
-        <div>
-          <dt>What file types are supported?</dt>
-          <dd>PDF only. Text is extracted with PyMuPDF before agents run.</dd>
-        </div>
-        <div>
-          <dt>How long does analysis take?</dt>
-          <dd>Depends on PDF size and LLM speed. Progress for each section updates every few seconds.</dd>
-        </div>
-        <div>
-          <dt>Can I stop a run?</dt>
-          <dd>Yes — use Stop while the job is running. Partial reports may still be available.</dd>
-        </div>
-      </dl>
-    </section>
-
-    <section class="section container cta-band">
-      <h2 class="cta-title">Ready to read smarter?</h2>
-      <a class="btn btn-primary" href="#workspace">Upload your PDF</a>
-    </section>
-
-    <footer class="site-footer container">
-      <span>PaperRead · FastAPI · LangGraph · LiteLLM</span>
-    </footer>
   </div>
 
   <script src="/static/app.js"></script>

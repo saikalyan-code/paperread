@@ -153,6 +153,36 @@ async def list_references(paper_id: str) -> str:
 
 
 @mcp.tool()
+async def get_reading_note(paper_id: str) -> str:
+    """Return synthesized NOTE (gap/future digest + web-search opinion) for a paper."""
+    doc = file_storage.load_document(paper_id)
+    if not doc or not doc.reading_note:
+        return "Reading note not found. Run section summarization first."
+    return doc.reading_note.model_dump_json(indent=2)
+
+
+@mcp.tool()
+async def extract_overview_figures(paper_id: str) -> dict:
+    """Re-extract up to two overview figures (LLM caption check via llama.cpp) and refresh report markdown."""
+    from paperread.ingestion.overview_figures import refresh_overview_figures_for_paper
+
+    try:
+        figures = await asyncio.to_thread(refresh_overview_figures_for_paper, paper_id)
+    except ValueError as exc:
+        return {"error": str(exc), "paper_id": paper_id}
+    except Exception as exc:
+        return {"error": str(exc), "paper_id": paper_id}
+    return {
+        "paper_id": paper_id,
+        "overview_figure_count": len(figures),
+        "figures": [
+            {"id": a.id, "filename": a.filename, "caption": a.caption, "page": a.page}
+            for a in figures
+        ],
+    }
+
+
+@mcp.tool()
 async def extract_assets(paper_id: str) -> str:
     """List extracted figures and pseudocode for a paper."""
     doc = file_storage.load_document(paper_id)

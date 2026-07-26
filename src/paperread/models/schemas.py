@@ -6,6 +6,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field
 
+from paperread.models.reading_notes_schemas import PaperReadingNote, SectionInsightExtract
+
 
 class ReportSectionId(str, Enum):
     INTRO = "a"
@@ -34,6 +36,8 @@ class TextBlock(BaseModel):
     page: int
     font_size: float = 0.0
     bbox: list[float] = Field(default_factory=list)
+    docling_label: str | None = None
+    heading_level: int | None = None
 
 
 class Section(BaseModel):
@@ -43,6 +47,7 @@ class Section(BaseModel):
     content: str = ""
     page_start: int = 0
     page_end: int = 0
+    summary: str | None = None
     subsections: list["Section"] = Field(default_factory=list)
 
 
@@ -90,6 +95,8 @@ class PaperDocument(BaseModel):
     assets: list[Asset] = Field(default_factory=list)
     equations: list[Equation] = Field(default_factory=list)
     metadata: dict[str, Any] = Field(default_factory=dict)
+    section_insights: list[SectionInsightExtract] = Field(default_factory=list)
+    reading_note: PaperReadingNote | None = None
 
 
 class ReportSection(BaseModel):
@@ -119,3 +126,28 @@ class ReportResponse(BaseModel):
     paper_id: str
     format: str
     content: str | dict[str, Any]
+
+
+class PdfSectionSummary(BaseModel):
+    title: str
+    canonical: str | None = None
+    level: int = 1
+    page_start: int = 0
+    page_end: int = 0
+    content_chars: int = 0
+    summary: str | None = None
+
+
+class OverviewFigureSummary(BaseModel):
+    filename: str
+    caption: str | None = None
+    page: int = 0
+
+
+class DocumentSectionsResponse(BaseModel):
+    paper_id: str
+    title: str | None = None
+    section_count: int
+    sections: list[PdfSectionSummary]
+    overview_figures: list[OverviewFigureSummary] = Field(default_factory=list)
+    reading_note: PaperReadingNote | None = None

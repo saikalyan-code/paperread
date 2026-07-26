@@ -15,7 +15,7 @@ const progressFill = document.getElementById("progress-fill");
 const progressLabel = document.getElementById("progress-label");
 
 const SECTION_STEPS = "abcdefghij".split("");
-const PROGRESS_ORDER = ["ingestion", "staging", "section_index", ...SECTION_STEPS, "compile"];
+const PROGRESS_ORDER = ["ingestion", "section_summaries", "staging", "section_index", ...SECTION_STEPS, "compile"];
 
 function orderedProgressSteps(progress) {
   return PROGRESS_ORDER.filter((s) => s in progress);
@@ -26,6 +26,8 @@ const downloadBtn = document.getElementById("download-md");
 
 let currentMarkdown = "";
 let completedSectionCount = 0;
+let lastSummaryDone = 0;
+let ingestionSectionsLoaded = false;
 
 function setSelectedFile(file) {
   if (!file) {
@@ -74,8 +76,10 @@ form.addEventListener("submit", async (e) => {
   errorMsg.classList.add("hidden");
   setProgressBar(0);
   progressWrap.hidden = false;
-  reportContent.innerHTML = "<p class=\"muted\">Sections appear here as they complete…</p>";
+  reportContent.innerHTML = "<p class=\"muted\">Section summaries will appear here as they are generated.</p>";
   completedSectionCount = 0;
+  lastSummaryDone = 0;
+  ingestionSectionsLoaded = false;
   currentMarkdown = "";
 
   try {
@@ -122,15 +126,36 @@ async function pollJob(jobId, paperId) {
 
     const job = await res.json();
     updateStatus(job, started);
+    const prog = job.progress || {};
+    if (prog.ingestion === "completed" && !ingestionSectionsLoaded) {
+      ingestionSectionsLoaded = true;
+      await loadPdfSections(paperId, false);
+    }
+    const summaryDone = parseInt(prog.summary_done || "0", 10);
+    if (summaryDone > lastSummaryDone) {
+      lastSummaryDone = summaryDone;
+      await loadPdfSections(paperId, false);
+      const rep = await fetch(`/papers/${paperId}/report?format=markdown`);
+      if (rep.ok) {
+        const data = await rep.json();
+        currentMarkdown = data.content;
+      }
+    }
     await refreshReportIfNewSections(job, paperId);
 
     if (terminal.has(job.status)) {
       if (job.status === "failed") {
-        await loadReport(paperId);
+        await loadPdfSections(paperId, false);
+        await loadReport(paperId, false);
         showError(job.error || "Analysis failed");
         return;
       }
-      await loadReport(paperId);
+      await loadPdfSections(paperId);
+      const rep = await fetch(`/papers/${paperId}/report?format=markdown`);
+      if (rep.ok) {
+        const data = await rep.json();
+        currentMarkdown = data.content;
+      }
       return;
     }
 
@@ -148,25 +173,44 @@ async function refreshReportIfNewSections(job, paperId) {
   await loadReport(paperId, false);
 }
 
+const PROGRESS_META_KEYS = new Set(["summary_total", "summary_done"]);
+
 function progressPercent(progress, jobStatus) {
   if (jobStatus === "completed") return 100;
-  const steps = orderedProgressSteps(progress);
-  if (!steps.length) return jobStatus === "completed" ? 100 : 0;
+  const steps = orderedProgressSteps(progress).filter((s) => !PROGRESS_META_KEYS.has(s));
+  if (!steps.length) return 0;
   let completed = 0;
-  let running = false;
   for (const step of steps) {
     const state = progress[step];
-    if (state === "completed") completed += 1;
-    else if (state === "running") running = true;
+    if (state === "completed") {
+      completed += 1;
+      continue;
+    }
+    if (state === "running") {
+      if (step === "section_summaries") {
+        const total = parseInt(progress.summary_total || "0", 10);
+        const done = parseInt(progress.summary_done || "0", 10);
+        completed += total > 0 ? done / total : 0.5;
+      } else {
+        completed += 0.5;
+      }
+      break;
+    }
+    break;
   }
-  const fraction = (completed + (running ? 0.5 : 0)) / steps.length;
-  return Math.min(100, Math.round(fraction * 100));
+  return Math.min(100, Math.round((completed / steps.length) * 100));
 }
 
-function setProgressBar(percent) {
+function setProgressBar(percent, progress = {}) {
   progressFill.style.width = `${percent}%`;
   progressBar.setAttribute("aria-valuenow", String(percent));
-  progressLabel.textContent = `${percent}%`;
+  const total = parseInt(progress.summary_total || "0", 10);
+  const done = parseInt(progress.summary_done || "0", 10);
+  if (progress.section_summaries === "running" && total > 0) {
+    progressLabel.textContent = `${percent}% · ${done}/${total} sections`;
+  } else {
+    progressLabel.textContent = `${percent}%`;
+  }
 }
 
 function updateStatus(job, startedAt = Date.now()) {
@@ -175,8 +219,91 @@ function updateStatus(job, startedAt = Date.now()) {
   jobStatusEl.className = `badge ${job.status}`;
 
   const progress = job.progress || {};
-  setProgressBar(progressPercent(progress, job.status));
+  setProgressBar(progressPercent(progress, job.status), progress);
   progressWrap.hidden = false;
+}
+
+function renderReadingNote(note) {
+  if (!note || !note.details_paragraph) return "";
+  const op = note.opinion || {};
+  let similar = "";
+  if (op.similar_work && op.similar_work.length) {
+    similar = op.similar_work
+      .slice(0, 3)
+      .map(
+        (l) =>
+          `<li><a href="${escapeHtml(l.url)}" target="_blank" rel="noopener">${escapeHtml(l.title)}</a></li>`
+      )
+      .join("");
+    similar = `<p class="note-label">Similar work (web)</p><ul class="note-links">${similar}</ul>`;
+  } else if (op.research_gap_comment) {
+    similar = `<p class="note-label">Similar work (web)</p><p class="muted">None identified.</p>`;
+  }
+  const gap = op.research_gap_comment
+    ? `<p class="note-label">Research gap</p><p>${escapeHtml(op.research_gap_comment)}</p>`
+    : "";
+  const fut = op.future_scope_comment
+    ? `<p class="note-label">Future scope</p><p>${escapeHtml(op.future_scope_comment)}</p>`
+    : "";
+  return `<section class="reading-note">
+    <h3 class="note-heading">NOTE</h3>
+    <p class="note-details">${escapeHtml(note.details_paragraph)}</p>
+    <h4 class="note-sub">Opinion</h4>
+    ${gap}${similar}${fut}
+  </section>`;
+}
+
+async function loadPdfSections(paperId, required = true) {
+  const res = await fetch(`/papers/${paperId}/sections`);
+  if (!res.ok) {
+    if (required) throw new Error("PDF sections not found");
+    return;
+  }
+
+  const data = await res.json();
+  const overviewHtml = (data.overview_figures || [])
+    .map(
+      (f) => `<figure class="overview-figure">
+        <img src="/papers/${paperId}/assets/${encodeURIComponent(f.filename)}" alt="" loading="lazy" />
+        <figcaption>${escapeHtml(f.caption || f.filename)}</figcaption>
+      </figure>`
+    )
+    .join("");
+  const overviewBlock = overviewHtml
+    ? `<div class="overview-figures"><h3 class="overview-heading">Overview figures</h3>${overviewHtml}</div>`
+    : "";
+
+  const list = data.sections.some((s) => s.summary)
+    ? data.sections.filter((s) => s.summary)
+    : data.sections;
+  const blocks = list
+    .map((s) => {
+      const summaryBlock = s.summary
+        ? `<p class="section-summary">${escapeHtml(s.summary)}</p>`
+        : `<p class="section-summary muted">Summary pending…</p>`;
+      return `<article class="section-block">
+        <h3 class="section-heading">${escapeHtml(s.title)}</h3>
+        ${summaryBlock}
+      </article>`;
+    })
+    .join("");
+
+  const noteBlock = renderReadingNote(data.reading_note);
+  const title = data.title ? `<p class="muted doc-title">${escapeHtml(data.title)}</p>` : "";
+  reportContent.innerHTML = `${title}${overviewBlock}<p class="sections-count"><strong>${list.length}</strong> sections${data.sections.some((s) => s.summary) ? " summarized" : ""}</p>
+    <div class="section-list">${blocks}</div>${noteBlock}`;
+  reportCard.classList.remove("hidden");
+  document.getElementById("report-panel-title").textContent = "Section summaries";
+  const dl = document.getElementById("download-md");
+  if (dl) dl.classList.remove("hidden");
+}
+
+function escapeHtml(text) {
+  return String(text)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
 }
 
 async function loadReport(paperId, required = true) {
@@ -190,6 +317,8 @@ async function loadReport(paperId, required = true) {
   currentMarkdown = data.content;
   reportContent.innerHTML = marked.parse(currentMarkdown);
   reportCard.classList.remove("hidden");
+  document.getElementById("report-panel-title").textContent = "Report";
+  document.getElementById("download-md").classList.remove("hidden");
 }
 
 downloadBtn.addEventListener("click", () => {
